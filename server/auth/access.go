@@ -36,6 +36,15 @@ func CanAccess(role, method, path string) bool {
 	if path == "/api/ops/notices" && method == http.MethodGet {
 		return role != ""
 	}
+	if (path == "/api/analytics/dashboard" || path == "/api/notifications/summary" || path == "/api/auth/change-password" || path == "/api/hr/holidays") && role != "" {
+		if path == "/api/hr/holidays" && method != http.MethodGet {
+			return role == "HospitalAdmin" || role == "MedicalSuperintendent" || role == "HR"
+		}
+		return true
+	}
+	if strings.HasPrefix(path, "/api/pharmacy/short-book") && (role == "Doctor" || role == "AssistantDoctor" || role == "Nurse" || role == "NursingHead") {
+		return true
+	}
 	// Self-service "My Space" (Attendance, Leave apply, Salary Slips & PDF, Documents) for all logged-in staff
 	if role != "" && role != "Patient" && role != "Family" {
 		if strings.HasPrefix(path, "/api/hr/me/") || (path == "/api/ops/leaves" && method == http.MethodPost) {

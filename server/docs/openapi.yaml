@@ -333,3 +333,70 @@ paths:
   /api/hr/me/leaves:
     get:
       summary: Self-service My Leave history for all staff roles
+  /api/analytics/dashboard:
+    get:
+      summary: Role-aware analytics chart series (payroll trend, unit split, canteen, pharmacy, billing, beds)
+  /api/notifications/summary:
+    get:
+      summary: Topbar Notification Bell unread counts & alert items
+  /api/auth/change-password:
+    post:
+      summary: In-app password change for authenticated user
+  /api/hr/payroll/history:
+    get:
+      summary: Multi-month previous salary comparison summary (?year=&unit=)
+  /api/hr/roster:
+    get:
+      summary: List weekly shift duty roster
+    post:
+      summary: Assign or update staff shift roster entry
+  /api/hr/holidays:
+    get:
+      summary: List hospital holidays & festival calendar
+    post:
+      summary: Create paid hospital holiday
+  /api/hr/revisions:
+    get:
+      summary: List salary revision & increment history
+    post:
+      summary: Apply salary revision & log audit entry
+  /api/ops/canteen/wastage:
+    get:
+      summary: List canteen daily wastage & spoilage log
+    post:
+      summary: Record canteen wastage entry
+  /api/pharmacy/short-book:
+    get:
+      summary: List pharmacy out-of-stock reorder wish-list
+    post:
+      summary: Add medicine to short-book
+  /api/admin/audit-logs:
+    get:
+      summary: Admin activity & security audit trail
+  /api/hr/excel/employees.xlsx:
+    get:
+      summary: Styled Excel export of Staff Directory
+  /api/hr/excel/employees/import:
+    post:
+      summary: Bulk Staff Excel (.xlsx) import
+  /api/hr/excel/payroll.xlsx:
+    get:
+      summary: Multi-sheet Excel Payroll workbook (Summary, Slips, Bank NEFT)
+  /api/hr/excel/attendance.xlsx:
+    get:
+      summary: Styled Excel export of Monthly Attendance
+  /api/hr/excel/attendance/import:
+    post:
+      summary: Biometric Attendance Excel (.xlsx) import
+  /api/ops/canteen/excel.xlsx:
+    get:
+      summary: Multi-sheet Canteen Excel workbook (Orders, Menu, Wastage)
+  /api/pharmacy/excel.xlsx:
+    get:
+      summary: Multi-sheet Pharmacy Excel workbook (Orders, Stock Batches)
+  /api/finance/excel.xlsx:
+    get:
+      summary: Styled Excel export of Billing Invoices & TPA Claims
+  /api/clinical/patients/excel.xlsx:
+    get:
+      summary: Styled Excel export of Patients register

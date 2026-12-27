@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, KPI, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
+import { DateRangeBar, buildDateQuery } from "../../components/DateRangeBar.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 const CHANNEL_LABELS = {
   IPDDiet: "Patient Diet",
@@ -13,6 +15,8 @@ export function CanteenPage({ canteen, onRefresh, notify, forcedTab = "" }) {
   const [tab, setTab] = useState(forcedTab || "orders");
   useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [orderFilter, setOrderFilter] = useState("all");
+  const [dateRange, setDateRange] = useState({ period: "all", from: "", to: "" });
+  const [filteredOrders, setFilteredOrders] = useState(null);
   const [summary, setSummary] = useState({ today_inr: 0, today_orders: 0, monthly_inr: 0, monthly_orders: 0, yearly_inr: 0, yearly_orders: 0, low_stock_items: 0, staff_present: 0 });
   const [menu, setMenu] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -54,8 +58,14 @@ export function CanteenPage({ canteen, onRefresh, notify, forcedTab = "" }) {
   }
 
   useEffect(() => { loadSuite(); }, [canteen.length]);
+  useEffect(() => {
+    const qs = buildDateQuery(dateRange);
+    if (!qs) { setFilteredOrders(null); return; }
+    request(`/api/ops/canteen?${qs}`).then(setFilteredOrders).catch(() => setFilteredOrders([]));
+  }, [dateRange.period, dateRange.from, dateRange.to]);
 
-  const visibleOrders = orderFilter === "all" ? canteen : canteen.filter((c) => c.order_channel === orderFilter);
+  const baseOrders = filteredOrders !== null ? filteredOrders : canteen;
+  const visibleOrders = orderFilter === "all" ? baseOrders : baseOrders.filter((c) => c.order_channel === orderFilter);
 
   async function createOrder(e) {
     e.preventDefault();
@@ -187,6 +197,10 @@ export function CanteenPage({ canteen, onRefresh, notify, forcedTab = "" }) {
 
         {tab === "orders" && (
           <>
+            <div className="between mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
+              <DateRangeBar period={dateRange.period} from={dateRange.from} to={dateRange.to} onChange={setDateRange} />
+              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => downloadFile(`/api/ops/canteen/excel.xlsx${buildDateQuery(dateRange) ? "?" + buildDateQuery(dateRange) : ""}`, "canteen-report.xlsx")}>⬇ Excel (.xlsx)</button>
+            </div>
             <div className="row mt-2" style={{ gap: 6, flexWrap: "wrap" }}>
               {[["all", "All"], ["IPDDiet", "Patient Diet"], ["VisitorPOS", "Visitor Counter"], ["StaffCoupon", "Staff Meals"], ["WhatsAppRoom", "Room Orders"]].map(([id, lbl]) => (
                 <button key={id} className={`btn ${orderFilter === id ? "btn-primary" : ""}`} style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => setOrderFilter(id)}>{lbl}</button>

@@ -412,6 +412,7 @@ func (h *handler) unlockPayroll(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusNotFound, "payroll slip not found")
 		return
 	}
+	h.logAudit(r, "PayrollUnlock", "payroll_runs", strconv.FormatInt(pid, 10), in.Reason)
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": pid, "locked": false, "status": "Draft"})
 }
 
@@ -955,6 +956,7 @@ func (h *handler) myAttendance(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) mySlips(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
+	year := strings.TrimSpace(r.URL.Query().Get("year"))
 	out := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		eid := findMyEmployeeID(r, tx, id)
@@ -962,8 +964,9 @@ func (h *handler) mySlips(w http.ResponseWriter, r *http.Request) {
 			SELECT id, payroll_month, payroll_unit, days_present::float8, gross_paise, pf_paise, esic_paise, pt_paise, tds_paise, doctor_share_paise, advance_deduct_paise, net_paise, status
 			FROM payroll_runs
 			WHERE tenant_id = $1::uuid AND (($2 > 0 AND employee_id = $2) OR LOWER(employee_name) = LOWER($3))
-			ORDER BY payroll_month DESC LIMIT 24
-		`, id.TenantID, eid, id.FullName)
+			  AND ($4 = '' OR payroll_month LIKE $4 || '-%')
+			ORDER BY payroll_month DESC LIMIT 48
+		`, id.TenantID, eid, id.FullName, year)
 		if err != nil {
 			return err
 		}

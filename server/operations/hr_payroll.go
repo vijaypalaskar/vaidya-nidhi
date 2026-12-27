@@ -252,7 +252,7 @@ func (h *handler) listEmployees(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
-			SELECT id, employee_code, biometric_id, username, full_name, payroll_unit, department, designation,
+			SELECT id, employee_code, biometric_id, username, full_name, payroll_unit, department, designation, COALESCE(sub_role, designation),
 			       shift_name, phone, email, bank_account_no, ifsc_code, pan_no, uan_no,
 			       base_salary_paise, hra_paise, allowance_paise,
 			       pf_applicable, esic_applicable, pt_applicable, tds_applicable,
@@ -263,7 +263,7 @@ func (h *handler) listEmployees(w http.ResponseWriter, r *http.Request) {
 			  AND ($2 = '' OR payroll_unit = $2)
 			  AND ($3 = '' OR department = $3)
 			  AND ($4 OR active = TRUE)
-			  AND ($5 = '' OR LOWER(full_name) LIKE '%' || $5 || '%' OR LOWER(employee_code) LIKE '%' || $5 || '%' OR LOWER(designation) LIKE '%' || $5 || '%')
+			  AND ($5 = '' OR LOWER(full_name) LIKE '%' || $5 || '%' OR LOWER(employee_code) LIKE '%' || $5 || '%' OR LOWER(designation) LIKE '%' || $5 || '%' OR LOWER(sub_role) LIKE '%' || $5 || '%')
 			ORDER BY payroll_unit, employee_code
 		`, id.TenantID, unit, dept, includeInactive, q)
 		if err != nil {
@@ -272,11 +272,11 @@ func (h *handler) listEmployees(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var eid, baseP, hraP, allowP, csid int64
-			var code, bio, uname, fn, punit, dpt, desig, shift, ph, em, bank, ifsc, pan, uan, joined string
+			var code, bio, uname, fn, punit, dpt, desig, srole, shift, ph, em, bank, ifsc, pan, uan, joined string
 			var pfApp, esicApp, ptApp, tdsApp, active bool
 			var pfOv, esicOv, otOv *float64
 			var ptOv *int64
-			if err := rows.Scan(&eid, &code, &bio, &uname, &fn, &punit, &dpt, &desig,
+			if err := rows.Scan(&eid, &code, &bio, &uname, &fn, &punit, &dpt, &desig, &srole,
 				&shift, &ph, &em, &bank, &ifsc, &pan, &uan,
 				&baseP, &hraP, &allowP,
 				&pfApp, &esicApp, &ptApp, &tdsApp,
@@ -290,7 +290,7 @@ func (h *handler) listEmployees(w http.ResponseWriter, r *http.Request) {
 			}
 			items = append(items, map[string]any{
 				"id": eid, "employee_code": code, "biometric_id": bio, "username": uname,
-				"full_name": fn, "payroll_unit": punit, "department": dpt, "designation": desig,
+				"full_name": fn, "payroll_unit": punit, "department": dpt, "designation": desig, "sub_role": srole,
 				"shift_name": shift, "phone": ph, "email": em, "bank_account_no": bank,
 				"ifsc_code": ifsc, "pan_no": pan, "uan_no": uan,
 				"base_salary_inr": float64(baseP) / 100.0, "hra_inr": float64(hraP) / 100.0,

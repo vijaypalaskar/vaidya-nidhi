@@ -1436,6 +1436,117 @@ END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
 `,
 	},
+	{
+		version: 14,
+		name:    "subroles_history_roster_holidays_revisions_wastage_shortbook_audit",
+		sql: `
+-- 1. Department sub-roles on user_accounts and staff_employees
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS sub_role TEXT NOT NULL DEFAULT '';
+ALTER TABLE staff_employees ADD COLUMN IF NOT EXISTS sub_role TEXT NOT NULL DEFAULT '';
+
+-- 2. Weekly Shift Roster Planner
+CREATE TABLE IF NOT EXISTS shift_roster (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    roster_date DATE NOT NULL,
+    shift_name TEXT NOT NULL DEFAULT 'Morning' CHECK (shift_name IN ('Morning','Evening','Night','WeekOff','Holiday')),
+    notes TEXT NOT NULL DEFAULT '',
+    planned_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, employee_id, roster_date)
+);
+
+-- 3. Hospital Holiday & Festival Calendar (paid holidays)
+CREATE TABLE IF NOT EXISTS hospital_holidays (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    holiday_date DATE NOT NULL,
+    name TEXT NOT NULL,
+    holiday_type TEXT NOT NULL DEFAULT 'Public' CHECK (holiday_type IN ('Public','Festival','Hospital')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, holiday_date)
+);
+
+-- 4. Salary Revision & Increment History
+CREATE TABLE IF NOT EXISTS salary_revisions (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    effective_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    old_gross_paise BIGINT NOT NULL DEFAULT 0,
+    new_gross_paise BIGINT NOT NULL DEFAULT 0,
+    new_base_paise BIGINT NOT NULL DEFAULT 0,
+    new_hra_paise BIGINT NOT NULL DEFAULT 0,
+    new_allowance_paise BIGINT NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT 'Annual Increment',
+    changed_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. Canteen Daily Wastage & Spoilage Log
+CREATE TABLE IF NOT EXISTS canteen_wastage (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    waste_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    item_name TEXT NOT NULL,
+    quantity NUMERIC(10,2) NOT NULL DEFAULT 1,
+    unit TEXT NOT NULL DEFAULT 'kg',
+    est_loss_paise BIGINT NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT 'Leftover',
+    recorded_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. Pharmacy Short-Book (Out-of-Stock / Requested Medicines Wish-List)
+CREATE TABLE IF NOT EXISTS pharmacy_short_book (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    drug_name TEXT NOT NULL,
+    generic_name TEXT NOT NULL DEFAULT '',
+    requested_qty INT NOT NULL DEFAULT 10,
+    requested_by TEXT NOT NULL DEFAULT '',
+    priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','Urgent')),
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Ordered','Received')),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 7. Admin Activity & Security Audit Logs
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    actor_username TEXT NOT NULL DEFAULT '',
+    actor_role TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL DEFAULT '',
+    entity_id TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS audit_logs_tenant_created_idx ON audit_logs (tenant_id, created_at DESC);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    v14_tbls TEXT[] := ARRAY[
+        'shift_roster','hospital_holidays','salary_revisions',
+        'canteen_wastage','pharmacy_short_book','audit_logs'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY v14_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {
