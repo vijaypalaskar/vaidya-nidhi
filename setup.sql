@@ -207,6 +207,142 @@ BEGIN
         (v_endo_tenant_id, 'CAN-004', '4004', '', 'Savita Shinde', 'Canteen', 'Canteen', 'Kitchen Helper', 'Morning', '9800014004', '100200300031', 'SBIN0001234', 850000, 200000, 100000, FALSE, TRUE, FALSE, FALSE),
         (v_endo_tenant_id, 'CAN-005', '4005', '', 'Rahul Pawar', 'Canteen', 'Canteen', 'Diet Tray Runner', 'Evening', '9800014005', '100200300032', 'SBIN0001234', 900000, 200000, 100000, TRUE, TRUE, FALSE, FALSE)
     ON CONFLICT (tenant_id, employee_code) DO NOTHING;
+
+    -- Link the remaining 9 active Endoworld demo logins so My Space is NEVER empty for any staff role
+    INSERT INTO staff_employees (tenant_id, employee_code, biometric_id, username, full_name, payroll_unit, department, designation, sub_role, shift_name, phone, bank_account_no, ifsc_code, base_salary_paise, hra_paise, allowance_paise, pf_applicable, esic_applicable, pt_applicable, tds_applicable)
+    VALUES
+        (v_endo_tenant_id, 'EWH-021', '1021', 'endo.admin',  'Endoworld Hospital Admin', 'Hospital', 'Administration', 'Hospital Administrator', 'Hospital Admin', 'Morning', '9800000002', '100200300033', 'SBIN0001234', 9000000, 2000000, 1000000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-022', '1022', 'medsup.ewh',  'Dr. Rajeshwar Patil',      'Hospital', 'Administration', 'Medical Superintendent', 'Medical Superintendent', 'Morning', '9800000016', '100200300034', 'SBIN0001234', 14000000, 0, 2000000, FALSE, FALSE, FALSE, TRUE),
+        (v_endo_tenant_id, 'EWH-023', '1023', 'hr.ewh',      'Vikram Raut',              'Hospital', 'Human Resources', 'HR Manager', 'HR Manager', 'Morning', '9800000014', '100200300035', 'SBIN0001234', 3800000, 1000000, 400000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-024', '1024', 'diet.ewh',    'Shweta Kadam',             'Canteen',  'Dietary',        'Clinical Dietitian', 'Diet Supervisor', 'Morning', '9800000020', '100200300036', 'SBIN0001234', 2400000, 600000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-025', '1025', 'physio.ewh',  'Amit Bhise',               'Hospital', 'Rehab',          'Physiotherapist', 'Physiotherapist', 'Morning', '9800000021', '100200300037', 'SBIN0001234', 2600000, 600000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-026', '1026', 'acct.ewh',    'Rohan Joshi',              'Hospital', 'Finance',        'Senior Accountant', 'Senior Accountant', 'Morning', '9800000025', '100200300038', 'SBIN0001234', 3400000, 800000, 400000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-027', '1027', 'mrd.ewh',     'Seema Gaikwad',            'Hospital', 'Medical Records','MRD Officer', 'MRD Officer', 'Morning', '9800000026', '100200300039', 'SBIN0001234', 1800000, 400000, 200000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-028', '1028', 'biomed.ewh',  'Prasad Chivate',           'Hospital', 'Biomedical',     'Biomedical Engineer', 'Biomedical Engineer', 'Morning', '9800000027', '100200300040', 'SBIN0001234', 3000000, 700000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-029', '1029', 'amb.ewh',     'Sanjay More',              'Hospital', 'Emergency',      'Ambulance Driver', 'Ambulance Driver', 'Rotating', '9800000028', '100200300041', 'SBIN0001234', 1150000, 300000, 150000, TRUE, TRUE, TRUE, FALSE)
+    ON CONFLICT (tenant_id, employee_code) DO NOTHING;
+
+    -- Backfill meaningful sub_roles on existing staff_employees & user_accounts
+    UPDATE staff_employees SET sub_role = designation WHERE tenant_id = v_endo_tenant_id AND sub_role = '';
+    UPDATE user_accounts u SET sub_role = e.sub_role
+      FROM staff_employees e
+      WHERE u.tenant_id = v_endo_tenant_id AND e.tenant_id = v_endo_tenant_id AND u.username = e.username AND u.sub_role = '';
+
+    -- Seed Hospital Holiday Calendar (idempotent)
+    INSERT INTO hospital_holidays (tenant_id, holiday_date, name, holiday_type)
+    VALUES
+        (v_endo_tenant_id, '2026-01-26', 'Republic Day', 'Public'),
+        (v_endo_tenant_id, '2026-03-19', 'Gudi Padwa', 'Festival'),
+        (v_endo_tenant_id, '2026-05-01', 'Maharashtra Day', 'Public'),
+        (v_endo_tenant_id, '2026-08-15', 'Independence Day', 'Public'),
+        (v_endo_tenant_id, '2026-10-02', 'Gandhi Jayanti', 'Public'),
+        (v_endo_tenant_id, '2026-11-08', 'Diwali (Laxmi Pujan)', 'Festival'),
+        (v_endo_tenant_id, '2026-12-25', 'Christmas Day', 'Festival')
+    ON CONFLICT (tenant_id, holiday_date) DO NOTHING;
+
+    -- Seed Employee Documents & Expiring Licenses (triggers Notification Bell!)
+    IF NOT EXISTS (SELECT 1 FROM employee_documents WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO employee_documents (tenant_id, employee_id, doc_type, doc_number, expiry_date, verified, notes)
+        SELECT v_endo_tenant_id, id,
+               CASE WHEN designation LIKE '%Doctor%' OR designation LIKE '%Cardio%' OR designation LIKE '%Anest%' OR designation LIKE '%Radio%' OR designation LIKE '%Pathologist%' THEN 'MMC_Reg'
+                    WHEN designation LIKE '%Sister%' OR designation LIKE '%Brother%' OR designation LIKE '%Matron%' THEN 'MNC_Reg'
+                    WHEN payroll_unit = 'Pharmacy' THEN 'PharmacyLicense'
+                    ELSE 'PoliceVerification' END,
+               'REG-' || employee_code,
+               CASE WHEN employee_code IN ('EWH-007','MED-001','EWH-019') THEN CURRENT_DATE + 18 ELSE CURRENT_DATE + 320 END,
+               TRUE,
+               'Verified hospital compliance record'
+        FROM staff_employees WHERE tenant_id = v_endo_tenant_id;
+    END IF;
+
+    -- Seed 2 previous months of historical payroll (2026-10, 2026-11) for Previous Salary History & 12-mo charts
+    INSERT INTO payroll_runs (
+        tenant_id, employee_id, payroll_month, payroll_unit, department, employee_name, role_name,
+        total_days, days_present, days_absent, gross_paise, pf_paise, pf_applied_pct,
+        esic_paise, esic_applied_pct, pt_paise, tds_paise, net_paise, status, locked, created_by
+    )
+    SELECT v_endo_tenant_id, e.id, m.mo, e.payroll_unit, e.department, e.full_name, e.designation,
+           m.days, m.days - (CASE WHEN e.employee_code IN ('EWH-008','CAN-003') THEN 1 ELSE 0 END),
+           CASE WHEN e.employee_code IN ('EWH-008','CAN-003') THEN 1 ELSE 0 END,
+           (e.base_salary_paise + e.hra_paise + e.allowance_paise),
+           CASE WHEN e.pf_applicable THEN ROUND(e.base_salary_paise * 0.12)::bigint ELSE 0 END,
+           CASE WHEN e.pf_applicable THEN 12.0 ELSE 0 END,
+           CASE WHEN e.esic_applicable AND (e.base_salary_paise + e.hra_paise + e.allowance_paise) <= 2100000 THEN ROUND((e.base_salary_paise + e.hra_paise + e.allowance_paise) * 0.0075)::bigint ELSE 0 END,
+           CASE WHEN e.esic_applicable AND (e.base_salary_paise + e.hra_paise + e.allowance_paise) <= 2100000 THEN 0.75 ELSE 0 END,
+           CASE WHEN e.pt_applicable AND (e.base_salary_paise + e.hra_paise + e.allowance_paise) >= 1000000 THEN 20000 ELSE 0 END,
+           CASE WHEN e.tds_applicable THEN ROUND((e.base_salary_paise + e.hra_paise + e.allowance_paise) * 0.10)::bigint ELSE 0 END,
+           (e.base_salary_paise + e.hra_paise + e.allowance_paise)
+             - (CASE WHEN e.pf_applicable THEN ROUND(e.base_salary_paise * 0.12)::bigint ELSE 0 END)
+             - (CASE WHEN e.esic_applicable AND (e.base_salary_paise + e.hra_paise + e.allowance_paise) <= 2100000 THEN ROUND((e.base_salary_paise + e.hra_paise + e.allowance_paise) * 0.0075)::bigint ELSE 0 END)
+             - (CASE WHEN e.pt_applicable AND (e.base_salary_paise + e.hra_paise + e.allowance_paise) >= 1000000 THEN 20000 ELSE 0 END)
+             - (CASE WHEN e.tds_applicable THEN ROUND((e.base_salary_paise + e.hra_paise + e.allowance_paise) * 0.10)::bigint ELSE 0 END),
+           'Paid', TRUE, 'hr.ewh'
+    FROM staff_employees e
+    CROSS JOIN (VALUES ('2026-10', 31), ('2026-11', 30)) AS m(mo, days)
+    WHERE e.tenant_id = v_endo_tenant_id
+    ON CONFLICT (tenant_id, employee_id, payroll_month) WHERE employee_id IS NOT NULL DO NOTHING;
+
+    -- Seed recent 5 days of attendance for all employees so My Attendance is populated for every role
+    INSERT INTO staff_attendance (tenant_id, employee_id, attendance_date, shift_name, status, check_in_time, check_out_time, is_night_shift, source, marked_by)
+    SELECT v_endo_tenant_id, e.id, CURRENT_DATE - g.d,
+           CASE WHEN e.shift_name = 'Night' THEN 'Night' ELSE 'Morning' END,
+           'Present',
+           CASE WHEN e.shift_name = 'Night' THEN '22:00' ELSE '09:02' END,
+           CASE WHEN e.shift_name = 'Night' THEN '06:05' ELSE '17:10' END,
+           (e.shift_name = 'Night'),
+           'Biometric', 'ESSL-MAIN-01'
+    FROM staff_employees e
+    CROSS JOIN generate_series(1, 5) AS g(d)
+    WHERE e.tenant_id = v_endo_tenant_id
+    ON CONFLICT (tenant_id, employee_id, attendance_date) DO NOTHING;
+
+    -- Seed historical Canteen orders across Today, Yesterday, Last Month & Last Year for charts & period filters
+    IF (SELECT COUNT(*) FROM canteen_orders WHERE tenant_id = v_endo_tenant_id) < 6 THEN
+        INSERT INTO canteen_orders (tenant_id, order_channel, bed_code, diet_type, items, total_paise, delivery_status, delivered_by, created_at)
+        VALUES
+            (v_endo_tenant_id, 'IPDDiet', 'ICU-1', 'Diabetic', '[{"name":"Diabetic Moong Khichdi","qty":1}]'::jsonb, 14000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '1 hour'),
+            (v_endo_tenant_id, 'VisitorPOS', '', 'Normal', '[{"name":"Special Veg Thali","qty":2}]'::jsonb, 26000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '2 hours'),
+            (v_endo_tenant_id, 'StaffCoupon', '', 'Normal', '[{"name":"Masala Tea & Poha","qty":4}]'::jsonb, 16000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '1 day'),
+            (v_endo_tenant_id, 'WhatsAppRoom', 'PVT-201', 'Soft', '[{"name":"Dal Rice & Soup","qty":1}]'::jsonb, 18000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '1 day'),
+            (v_endo_tenant_id, 'VisitorPOS', '', 'Normal', '[{"name":"Veg Thali","qty":8}]'::jsonb, 96000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '32 days'),
+            (v_endo_tenant_id, 'IPDDiet', 'GEN-102', 'Renal', '[{"name":"Low-Sodium Renal Meal","qty":5}]'::jsonb, 75000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '35 days'),
+            (v_endo_tenant_id, 'VisitorPOS', '', 'Normal', '[{"name":"Corporate Diet Catering","qty":25}]'::jsonb, 350000, 'Delivered', 'canteen.ewh', NOW() - INTERVAL '370 days');
+    END IF;
+
+    -- Seed Canteen menu items if empty
+    IF NOT EXISTS (SELECT 1 FROM canteen_menu_items WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO canteen_menu_items (tenant_id, name, category, diet_tag, price_paise, available)
+        VALUES
+            (v_endo_tenant_id, 'Special Veg Thali', 'Lunch', 'Normal', 13000, TRUE),
+            (v_endo_tenant_id, 'Diabetic Moong Khichdi', 'Diet', 'Diabetic', 14000, TRUE),
+            (v_endo_tenant_id, 'Renal Low-Salt Dal Rice', 'Diet', 'Renal', 15000, TRUE),
+            (v_endo_tenant_id, 'Kanda Poha & Tea', 'Breakfast', 'Normal', 5000, TRUE),
+            (v_endo_tenant_id, 'Vegetable Clear Soup', 'Dinner', 'Liquid', 9000, TRUE);
+    END IF;
+
+    -- Seed historical Pharmacy orders across Today, Yesterday, Last Month & Last Year
+    IF (SELECT COUNT(*) FROM pharmacy_orders WHERE tenant_id = v_endo_tenant_id) < 4 THEN
+        INSERT INTO pharmacy_orders (tenant_id, order_no, patient_name, patient_phone, doctor_name, items, total_paise, status, notes, created_by, created_at)
+        VALUES
+            (v_endo_tenant_id, 'RX-HIST-001', 'Asha Kulkarni', '9822011111', 'dr.deshmukh', '[{"name":"Tab Telmisartan 40mg"}]'::jsonb, 42000, 'Dispensed', 'Today Rx', 'pharma.ewh', NOW() - INTERVAL '2 hours'),
+            (v_endo_tenant_id, 'RX-HIST-002', 'Rajesh Deshpande', '9822022222', 'dr.deshmukh', '[{"name":"Tab Metformin 500mg"}]'::jsonb, 68000, 'Dispensed', 'Yesterday Rx', 'pharma.ewh', NOW() - INTERVAL '1 day'),
+            (v_endo_tenant_id, 'RX-HIST-003', 'Meena Jadhav', '9822033333', 'dr.deshmukh', '[{"name":"Inj Ceftriaxone 1g"}]'::jsonb, 145000, 'Dispensed', 'Last Month Rx', 'pharma.ewh', NOW() - INTERVAL '33 days'),
+            (v_endo_tenant_id, 'RX-HIST-004', 'Suresh Pawar', '9822044444', 'dr.deshmukh', '[{"name":"Cardiac Kit"}]'::jsonb, 325000, 'Dispensed', 'Last Year Rx', 'pharma.ewh', NOW() - INTERVAL '372 days');
+    END IF;
+
+    -- Seed Pharmacy Short-Book demo items & Canteen Wastage demo rows
+    IF NOT EXISTS (SELECT 1 FROM pharmacy_short_book WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO pharmacy_short_book (tenant_id, drug_name, generic_name, requested_qty, requested_by, priority, status, notes)
+        VALUES
+            (v_endo_tenant_id, 'Inj Meropenem 1g', 'Meropenem', 20, 'dr.deshmukh', 'Urgent', 'Pending', 'ICU reserve'),
+            (v_endo_tenant_id, 'Tab Rosuvastatin 20mg', 'Rosuvastatin', 100, 'pharma.ewh', 'Normal', 'Ordered', 'Monthly OPD stock');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM canteen_wastage WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO canteen_wastage (tenant_id, waste_date, item_name, quantity, unit, est_loss_paise, reason, recorded_by)
+        VALUES
+            (v_endo_tenant_id, CURRENT_DATE - 1, 'Mixed Dal (Evening)', 1.5, 'kg', 18000, 'Leftover', 'canteen.ewh'),
+            (v_endo_tenant_id, CURRENT_DATE - 3, 'Tomatoes', 2.0, 'kg', 9000, 'Spoilage', 'canteen.ewh');
+    END IF;
 END $$;
 
 COMMIT;

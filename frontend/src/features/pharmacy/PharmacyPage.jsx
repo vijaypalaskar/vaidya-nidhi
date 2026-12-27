@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
+import { DateRangeBar, buildDateQuery } from "../../components/DateRangeBar.jsx";
 import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
 import { PharmacyProTabs } from "./PharmacyProTabs.jsx";
 
@@ -8,20 +9,22 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
   const [tab, setTab] = useState(forcedTab || "orders");
   useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [orders, setOrders] = useState([]);
+  const [dateRange, setDateRange] = useState({ period: "all", from: "", to: "" });
   const [orderOpen, setOrderOpen] = useState(false);
   const [editOrder, setEditOrder] = useState(null);
   const [rxFile, setRxFile] = useState(null);
   const [ordForm, setOrdForm] = useState({ patient_name: "", patient_phone: "", doctor_name: "", items_text: "", total_inr: 0, status: "Pending", notes: "" });
   const [addOpen, setAddOpen] = useState(false);
 
-  async function loadOrders() {
+  async function loadOrders(range = dateRange) {
     try {
-      const data = await request("/api/pharmacy/orders");
+      const qs = buildDateQuery(range);
+      const data = await request(`/api/pharmacy/orders${qs ? "?" + qs : ""}`);
       setOrders(data);
     } catch { setOrders([]); }
   }
 
-  useEffect(() => { loadOrders(); }, []);
+  useEffect(() => { loadOrders(dateRange); }, [dateRange.period, dateRange.from, dateRange.to]);
 
   async function saveOrder(e) {
     e.preventDefault();
@@ -208,6 +211,10 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
 
       {tab === "orders" && (
         <div className="table-wrap mt-2">
+          <div className="between" style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+            <DateRangeBar period={dateRange.period} from={dateRange.from} to={dateRange.to} onChange={setDateRange} />
+            <a className="btn" style={{ padding: "4px 10px", fontSize: 12 }} href={`/api/pharmacy/excel.xlsx${buildDateQuery(dateRange) ? "?" + buildDateQuery(dateRange) : ""}`} target="_blank" rel="noreferrer">⬇ Excel (.xlsx)</a>
+          </div>
           <table>
             <thead><tr><th>Order #</th><th>Patient</th><th>Doctor</th><th>Prescription</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>

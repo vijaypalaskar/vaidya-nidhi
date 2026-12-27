@@ -305,9 +305,10 @@ export function HrAppPages({ section = "dashboard", session, unitScope = "", not
             <div className="muted" style={{ fontSize: 12.5 }}>Doctors, RMOs, Sisters, Brothers, OT, Pathology, Pharmacy, Canteen & Support staff</div>
           </div>
           <div className="row">
-            <input className="input" style={{ width: 200 }} placeholder="Search name or code..." value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && loadCurrent()} />
+            <input className="input" style={{ width: 180 }} placeholder="Search name or code..." value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && loadCurrent()} />
             {unitToolbar}
             <button className="btn" onClick={loadCurrent}>Filter</button>
+            <button className="btn" onClick={() => downloadAuth("/api/hr/excel/employees.xlsx", "staff-directory.xlsx")}>⬇ Excel (.xlsx)</button>
             <button className="btn btn-primary" onClick={openNewEmp}>+ Add Employee</button>
           </div>
         </div>
@@ -321,7 +322,7 @@ export function HrAppPages({ section = "dashboard", session, unitScope = "", not
                 <tr key={emp.id}>
                   <td><strong>{emp.employee_code}</strong></td>
                   <td>{emp.biometric_id || "—"}</td>
-                  <td><div><strong>{emp.full_name}</strong></div><div className="muted" style={{ fontSize: 11.5 }}>{emp.designation}</div></td>
+                  <td><div><strong>{emp.full_name}</strong></div><div className="muted" style={{ fontSize: 11.5 }}>{emp.sub_role || emp.designation}</div></td>
                   <td><span className="badge badge-brand">{emp.payroll_unit}</span><div className="muted" style={{ fontSize: 11 }}>{emp.department}</div></td>
                   <td>{emp.shift_name}</td>
                   <td>₹{Number(emp.gross_inr).toLocaleString("en-IN")}</td>
@@ -497,7 +498,8 @@ export function HrAppPages({ section = "dashboard", session, unitScope = "", not
           <div className="row">
             <input className="input" type="month" style={{ width: "auto" }} value={month} onChange={(e) => setMonth(e.target.value)} />
             {unitToolbar}
-            <button className="btn" onClick={() => downloadAuth(`/api/hr/attendance/export.csv?month=${month}${effUnit !== "All" ? "&unit=" + effUnit : ""}`, `attendance-${month}.csv`)}>⬇ Export CSV</button>
+            <button className="btn" onClick={() => downloadAuth(`/api/hr/excel/attendance.xlsx?month=${month}`, `attendance-${month}.xlsx`)}>⬇ Excel (.xlsx)</button>
+            <button className="btn" onClick={() => downloadAuth(`/api/hr/attendance/export.csv?month=${month}${effUnit !== "All" ? "&unit=" + effUnit : ""}`, `attendance-${month}.csv`)}>⬇ CSV</button>
           </div>
         </div>
         <div className="card table-wrap">
@@ -536,10 +538,13 @@ export function HrAppPages({ section = "dashboard", session, unitScope = "", not
             <h3>Monthly Payroll Run ({month})</h3>
             <div className="muted" style={{ fontSize: 12.5 }}>Formula-driven gross, PF, ESIC, PT, Doctor 10% TDS (194J), Night/OT, Advance EMI, Lock & Slip PDF</div>
           </div>
-          <div className="row">
+          <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <button className="btn" title="Previous month" onClick={() => { const d = new Date(month + "-01"); d.setMonth(d.getMonth() - 1); setMonth(d.toISOString().slice(0, 7)); }}>◀</button>
             <input className="input" type="month" style={{ width: "auto" }} value={month} onChange={(e) => setMonth(e.target.value)} />
+            <button className="btn" title="Next month" onClick={() => { const d = new Date(month + "-01"); d.setMonth(d.getMonth() + 1); setMonth(d.toISOString().slice(0, 7)); }}>▶</button>
             {unitToolbar}
-            <button className="btn" onClick={() => downloadAuth(`/api/hr/payroll/export.csv?month=${month}${effUnit !== "All" ? "&unit=" + effUnit : ""}`, `bank-neft-${month}.csv`)}>⬇ Bank NEFT CSV</button>
+            <button className="btn" onClick={() => downloadAuth(`/api/hr/excel/payroll.xlsx?month=${month}`, `payroll-${month}.xlsx`)}>⬇ Excel (.xlsx)</button>
+            <button className="btn" onClick={() => downloadAuth(`/api/hr/payroll/export.csv?month=${month}${effUnit !== "All" ? "&unit=" + effUnit : ""}`, `bank-neft-${month}.csv`)}>⬇ NEFT CSV</button>
             <button className="btn btn-primary" onClick={generatePayroll}>Generate Bulk Payroll</button>
           </div>
         </div>

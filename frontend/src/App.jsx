@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { request } from "./lib/api.js";
 import { languages, loadSavedLang, saveLang, t } from "./lib/i18n.js";
 import { flushDeltaSync, listPendingMutations } from "./lib/offlineSync.js";
-import { KPI } from "./components/ui.jsx";
 import { CommandPalette } from "./components/CommandPalette.jsx";
+import { NotificationBell, ProfileMenu } from "./components/TopbarMenus.jsx";
 import { flattenRoleItems, getRoleGroups } from "./config/roleApps.js";
 
 const OpdPage = lazy(() => import("./features/opd/OpdPage.jsx").then((m) => ({ default: m.OpdPage })));
@@ -29,6 +29,9 @@ const UsersPage = lazy(() => import("./features/users/UsersPage.jsx").then((m) =
 const HrAppPages = lazy(() => import("./features/hr/HrAppPages.jsx").then((m) => ({ default: m.HrAppPages })));
 const MySpacePages = lazy(() => import("./features/hr/MySpacePages.jsx").then((m) => ({ default: m.MySpacePages })));
 const PatientAppPages = lazy(() => import("./features/patient/PatientAppPages.jsx").then((m) => ({ default: m.PatientAppPages })));
+const RoleDashboard = lazy(() => import("./features/dashboard/RoleDashboard.jsx").then((m) => ({ default: m.RoleDashboard })));
+const HrExtrasPages = lazy(() => import("./features/hr/HrExtrasPages.jsx").then((m) => ({ default: m.HrExtrasPages })));
+const ModuleExtrasPages = lazy(() => import("./features/extras/ModuleExtrasPages.jsx").then((m) => ({ default: m.ModuleExtrasPages })));
 
 function currentShiftLabel() {
   const h = new Date().getHours();
@@ -225,11 +228,12 @@ export default function App() {
       const allowedIds = roleItems.map((i) => i.id);
       const fromHash = readHashId();
       setPage((cur) => {
-        if (fromHash && allowedIds.includes(fromHash)) return fromHash;
-        if (allowedIds.includes(cur)) return cur;
-        const first = allowedIds[0] || "overview";
-        window.location.hash = `#/${first}`;
-        return first;
+        const next = (fromHash && allowedIds.includes(fromHash))
+          ? fromHash
+          : (allowedIds.includes(cur) ? cur : (allowedIds[0] || "overview"));
+        const target = `#/${next}`;
+        if (window.location.hash !== target) window.location.hash = target;
+        return next;
       });
     } catch {
       setSession(null);
@@ -391,11 +395,8 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-          <div className="muted" style={{ fontSize: 12 }}>{session.full_name}</div>
-          <div className="row mt-1" style={{ gap: 6 }}>
-            <span className="badge badge-brand">{session.role}</span>
-            <span className="muted" style={{ fontSize: 11 }}>{roleItems.length} pages</span>
-          </div>
+          <div style={{ fontWeight: 600, fontSize: 12.5 }}>{session.full_name}</div>
+          <div className="muted" style={{ fontSize: 11.5 }}>{session.sub_role || session.role}{session.department ? ` · ${session.department}` : ""}</div>
           <button className="btn mt-2" style={{ width: "100%" }} onClick={handleLogout}>{t(lang, "sign_out")}</button>
         </div>
       </aside>
@@ -425,47 +426,26 @@ export default function App() {
             <button className="btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
               {theme === "light" ? "🌙 Dark" : "☀️ Light"}
             </button>
+            <NotificationBell onNavigate={navigate} />
             <button className="btn btn-primary" onClick={loadAll}>↻ Sync</button>
+            <ProfileMenu session={session} onLogout={handleLogout} notify={notify} />
           </div>
         </header>
 
         <main className="content">
-          {view === "overview" && !["Patient", "Family"].includes(session.role) && (
-            <>
-              <div className="grid grid-4">
-                <KPI label={t(lang, "kpi_patients")} value={kpi.total_patients ?? 0} sub={t(lang, "kpi_patients_sub")} />
-                <KPI label={t(lang, "kpi_opd")} value={`${kpi.opd_today ?? 0} / ${kpi.opd_waiting ?? 0}`} sub={t(lang, "kpi_opd_sub")} />
-                <KPI label={t(lang, "kpi_ipd")} value={`${kpi.beds_occupied ?? 0} / ${kpi.beds_total ?? 0}`} sub={`${admissions.length} ${t(lang, "kpi_ipd_sub")}`} />
-                <KPI label={t(lang, "kpi_revenue")} value={`₹${Number(kpi.revenue_inr || 0).toLocaleString("en-IN")}`} sub={t(lang, "kpi_revenue_sub")} />
-              </div>
-              <div className="grid grid-2 mt-3">
-                <div className="card">
-                  <h3>Quick Shortcuts</h3>
-                  <p className="muted mt-1">Jump directly to common daily hospital desks for your role.</p>
-                  <div className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-                    {roleItems.slice(1, 7).map((item) => (
-                      <button key={item.id} className="btn" onClick={() => navigate(item.id)}>
-                        {item.icon} {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="card">
-                  <h3>{t(lang, "enabled_packs")} ({packs.filter((pk) => pk.enabled).length} / {packs.length})</h3>
-                  <div className="row mt-2">
-                    {packs.filter((pk) => pk.enabled).map((pk) => <span key={pk.key} className="badge badge-brand">{pk.name}</span>)}
-                    {packs.filter((pk) => pk.enabled).length === 0 && <span className="muted">Toggle packs under 10 Specialty Packs.</span>}
-                  </div>
-                  <div className="mt-3 muted" style={{ fontSize: 12.5 }}>
-                    Pending diagnostics: <strong>{kpi.pending_labs ?? 0}</strong> · Outsourced contracts: <strong>{contracts.length}</strong> · Compliance items: <strong>{compliance.length}</strong>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
           <Suspense fallback={<div className="card muted">Loading page...</div>}>
+            {(view === "overview" || view === "dashboard") && !["Patient", "Family"].includes(session.role) && (
+              <RoleDashboard
+                session={session}
+                kpi={kpi}
+                admissions={admissions}
+                quickActions={roleItems.filter((i) => i.id !== activeItem.id && i.view !== "myspace").slice(0, 6)}
+                onNavigate={navigate}
+              />
+            )}
             {view === "hr" && <HrAppPages section={p.section || "dashboard"} unitScope={p.unitScope || ""} session={session} notify={notify} />}
+            {view === "hrextras" && <HrExtrasPages section={p.section || "history"} session={session} notify={notify} />}
+            {view === "extras" && <ModuleExtrasPages mode={p.mode || "wastage"} notify={notify} />}
             {view === "myspace" && <MySpacePages section={p.section || "my_attendance"} session={session} notify={notify} />}
             {view === "patient" && <PatientAppPages section={p.section || "home"} session={session} />}
             {view === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((x) => x + 1)} notify={notify} />}

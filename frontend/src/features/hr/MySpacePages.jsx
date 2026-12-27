@@ -4,6 +4,7 @@ import { Field, KPI, StatusBadge } from "../../components/ui.jsx";
 
 export function MySpacePages({ section = "my_attendance", session, notify }) {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [year, setYear] = useState("All");
   const [att, setAtt] = useState([]);
   const [slips, setSlips] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -14,7 +15,7 @@ export function MySpacePages({ section = "my_attendance", session, notify }) {
   async function load() {
     const safe = (u) => request(u).catch(() => []);
     if (section === "my_attendance") setAtt(await safe(`/api/hr/me/attendance?month=${month}`));
-    if (section === "my_slips") setSlips(await safe("/api/hr/me/slips"));
+    if (section === "my_slips") setSlips(await safe(`/api/hr/me/slips${year !== "All" ? "?year=" + year : ""}`));
     if (section === "my_leave") setLeaves(await safe("/api/hr/me/leaves"));
     if (section === "my_docs") {
       setDocs(await safe("/api/hr/me/documents"));
@@ -22,7 +23,7 @@ export function MySpacePages({ section = "my_attendance", session, notify }) {
     }
   }
 
-  useEffect(() => { load(); }, [section, month]);
+  useEffect(() => { load(); }, [section, month, year]);
 
   async function applyLeave(e) {
     e.preventDefault();
@@ -99,9 +100,20 @@ export function MySpacePages({ section = "my_attendance", session, notify }) {
   }
 
   if (section === "my_slips") {
+    const totalEarned = slips.reduce((sum, s) => sum + Number(s.net_inr || 0), 0);
     return (
       <div className="grid" style={{ gap: 16 }}>
-        <div><h3>My Salary Slips & Earnings</h3><div className="muted" style={{ fontSize: 12.5 }}>View monthly payouts, PF/ESIC/PT/TDS deductions, and download PDF slips</div></div>
+        <div className="between">
+          <div><h3>My Salary Slips & Previous History</h3><div className="muted" style={{ fontSize: 12.5 }}>View current & previous monthly payouts, PF/ESIC/PT/TDS deductions, and download PDF slips</div></div>
+          <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(e.target.value)}>
+            <option value="All">All Years</option><option value="2026">2026</option><option value="2025">2025</option>
+          </select>
+        </div>
+        <div className="grid grid-3">
+          <KPI label="Slips Available" value={slips.length} sub={`Filter: ${year}`} />
+          <KPI label="Total Net Earned" value={`₹${totalEarned.toLocaleString("en-IN")}`} sub="Across listed months" />
+          <KPI label="Latest Net Pay" value={`₹${Number(slips[0]?.net_inr || 0).toLocaleString("en-IN")}`} sub={slips[0]?.payroll_month || "—"} />
+        </div>
         <div className="card table-wrap">
           <table className="table">
             <thead><tr><th>Month</th><th>Days</th><th>Gross</th><th>Share</th><th>PF / PT / TDS</th><th>Net Pay</th><th>Status</th><th>PDF</th></tr></thead>

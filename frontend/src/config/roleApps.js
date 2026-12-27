@@ -15,7 +15,8 @@ const HR_GROUPS = [
   {
     group: "HR & Workforce",
     items: [
-      { id: "hr/dashboard", icon: "📊", label: "HR Dashboard", view: "hr", props: { section: "dashboard" } },
+      { id: "hr/analytics", icon: "📈", label: "HR Analytics Charts", view: "dashboard" },
+      { id: "hr/dashboard", icon: "📊", label: "HR Summary", view: "hr", props: { section: "dashboard" } },
       { id: "hr/employees", icon: "👥", label: "Staff Directory", view: "hr", props: { section: "employees" } },
       { id: "hr/attendance", icon: "✅", label: "Daily Attendance", view: "hr", props: { section: "attendance" } },
       { id: "hr/biometric", icon: "🖐️", label: "Biometric & Import", view: "hr", props: { section: "biometric" } },
@@ -26,10 +27,16 @@ const HR_GROUPS = [
     group: "Payroll & Compliance",
     items: [
       { id: "hr/payroll", icon: "💰", label: "Monthly Payroll Run", view: "hr", props: { section: "payroll" } },
+      { id: "hr/history", icon: "📈", label: "Previous Salary History", view: "hrextras", props: { section: "history" } },
+      { id: "hr/roster", icon: "📅", label: "Shift Roster Planner", view: "hrextras", props: { section: "roster" } },
+      { id: "hr/holidays", icon: "🎉", label: "Holidays Calendar", view: "hrextras", props: { section: "holidays" } },
+      { id: "hr/revisions", icon: "⬆️", label: "Salary Revisions", view: "hrextras", props: { section: "revisions" } },
+      { id: "hr/badge", icon: "🪪", label: "Staff ID Badges", view: "hrextras", props: { section: "badge" } },
       { id: "hr/advances", icon: "🏦", label: "Advances & Bonus", view: "hr", props: { section: "advances" } },
       { id: "hr/leaves", icon: "🌴", label: "Leave Approvals", view: "hr", props: { section: "leaves" } },
-      { id: "hr/documents", icon: "🪪", label: "Staff Docs & Expiries", view: "hr", props: { section: "documents" } },
+      { id: "hr/documents", icon: "📑", label: "Staff Docs & Expiries", view: "hr", props: { section: "documents" } },
       { id: "hr/settings", icon: "⚙️", label: "Statutory & Rules", view: "hr", props: { section: "settings" } },
+      { id: "hr/audit", icon: "🕵️", label: "Activity Audit Logs", view: "hrextras", props: { section: "audit" } },
     ],
   },
 ];
@@ -53,9 +60,11 @@ export const ROLE_APPS = {
     {
       group: "Daily Kitchen",
       items: [
+        { id: "canteen/dashboard", icon: "📊", label: "Canteen Dashboard", view: "dashboard" },
         { id: "canteen/orders", icon: "🍲", label: "Live Kitchen Orders", view: "canteen", props: { forcedTab: "orders" } },
         { id: "canteen/diet", icon: "🛏️", label: "Ward Diet Sheet", view: "canteen", props: { forcedTab: "diet_sheet" } },
         { id: "canteen/menu", icon: "📋", label: "Menu & Rates", view: "canteen", props: { forcedTab: "menu" } },
+        { id: "canteen/wastage", icon: "♻️", label: "Wastage Log", view: "extras", props: { mode: "wastage" } },
       ],
     },
     {
@@ -96,8 +105,10 @@ export const ROLE_APPS = {
     {
       group: "Sales & Prescriptions",
       items: [
+        { id: "pharmacy/dashboard", icon: "📊", label: "Pharmacy Dashboard", view: "dashboard" },
         { id: "pharmacy/orders", icon: "📝", label: "Orders & Prescriptions", view: "pharmacy", props: { forcedTab: "orders" } },
         { id: "pharmacy/indents", icon: "🏥", label: "Ward Requests", view: "pharmacy", props: { forcedTab: "indents" } },
+        { id: "pharmacy/shortbook", icon: "📌", label: "Short-Book List", view: "extras", props: { mode: "shortbook" } },
         { id: "pharmacy/returns", icon: "↩️", label: "Sales Returns", view: "pharmacy", props: { forcedTab: "returns" } },
       ],
     },
@@ -224,7 +235,8 @@ export const ROLE_APPS = {
     {
       group: "Gate & Security",
       items: [
-        { id: "sec/home", icon: "🚨", label: "Gate Dashboard", view: "field_ops", props: { pageTitle: "Gate & Security Dashboard" } },
+        { id: "sec/dashboard", icon: "📊", label: "Security Dashboard", view: "dashboard" },
+        { id: "sec/home", icon: "🚨", label: "Gate Duty Desk", view: "field_ops", props: { pageTitle: "Gate & Security Dashboard" } },
         { id: "sec/passes", icon: "🪪", label: "Visitor Passes", view: "field_ops", props: { focusCategory: "VisitorPass", pageTitle: "Visitor & Attendant Passes" } },
         { id: "sec/gatepass", icon: "🚪", label: "Discharge Gate-Pass", view: "field_ops", props: { focusCategory: "GatePassScan", pageTitle: "Discharge Gate-Pass Check" } },
         { id: "sec/nicu", icon: "👶", label: "Infant & NICU Match", view: "field_ops", props: { focusCategory: "NICUMatch", pageTitle: "Infant & Mother Barcode Check" } },

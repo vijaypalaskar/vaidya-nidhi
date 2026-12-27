@@ -37,6 +37,7 @@ type Identity struct {
 	Username   string `json:"username"`
 	FullName   string `json:"full_name"`
 	Role       string `json:"role"`
+	SubRole    string `json:"sub_role,omitempty"`
 	Department string `json:"department,omitempty"`
 	Phone      string `json:"phone,omitempty"`
 }
@@ -82,6 +83,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/otp/request", s.requestOTP)
 	mux.HandleFunc("POST /api/auth/otp/verify", s.verifyOTP)
 	mux.HandleFunc("GET /api/session", s.session)
+	mux.HandleFunc("POST /api/auth/change-password", s.changePassword)
 	mux.HandleFunc("GET /api/users", s.listUsers)
 	mux.HandleFunc("GET /api/users/export.csv", s.exportUsersCSV)
 	mux.HandleFunc("POST /api/users", s.createUser)
@@ -127,11 +129,12 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 		}
 		var id Identity
 		err := s.pool.QueryRow(r.Context(), `
-			SELECT s.tenant_id::text, t.slug, t.name, s.username, s.full_name, s.role
+			SELECT s.tenant_id::text, t.slug, t.name, s.username, s.full_name, s.role, COALESCE(u.sub_role,''), COALESCE(u.department,'')
 			FROM auth_sessions s
 			JOIN tenants t ON t.id = s.tenant_id
+			LEFT JOIN user_accounts u ON u.tenant_id = s.tenant_id AND u.username = s.username
 			WHERE s.token_hash = $1 AND s.expires_at > NOW() AND t.status <> 'Suspended'
-		`, hashToken(token)).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role)
+		`, hashToken(token)).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.SubRole, &id.Department)
 		if err != nil {
 			platform.WriteError(w, http.StatusUnauthorized, "session expired or invalid")
 			return
@@ -185,6 +188,7 @@ func (s *Service) issueSession(ctx context.Context, w http.ResponseWriter, id Id
 		"username":      id.Username,
 		"full_name":     id.FullName,
 		"role":          id.Role,
+		"sub_role":      id.SubRole,
 		"department":    id.Department,
 		"token":         accessRaw,
 		"refresh_token": refreshRaw,
@@ -212,19 +216,19 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if slug != "" {
 		err = s.pool.QueryRow(r.Context(), `
-			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, u.department, u.password_hash
+			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, COALESCE(u.sub_role,''), u.department, u.password_hash
 			FROM user_accounts u
 			JOIN tenants t ON t.id = u.tenant_id
 			WHERE LOWER(t.slug) = LOWER($1) AND LOWER(u.username) = LOWER($2) AND u.active = TRUE AND t.status <> 'Suspended'
-		`, slug, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.Department, &hash)
+		`, slug, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.SubRole, &id.Department, &hash)
 	} else {
 		err = s.pool.QueryRow(r.Context(), `
-			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, u.department, u.password_hash
+			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, COALESCE(u.sub_role,''), u.department, u.password_hash
 			FROM user_accounts u
 			JOIN tenants t ON t.id = u.tenant_id
 			WHERE LOWER(u.username) = LOWER($1) AND u.active = TRUE AND t.status <> 'Suspended'
 			ORDER BY (t.slug = 'platform') DESC, u.id ASC LIMIT 1
-		`, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.Department, &hash)
+		`, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.SubRole, &id.Department, &hash)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.WriteError(w, http.StatusUnauthorized, "invalid credentials")
@@ -417,10 +421,41 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, http.StatusOK, id)
 }
 
+func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
+	id := IdentityFromContext(r.Context())
+	var in struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	if len(in.NewPassword) < 8 {
+		platform.WriteError(w, http.StatusBadRequest, "new password must be at least 8 characters")
+		return
+	}
+	var currentHash string
+	if err := s.pool.QueryRow(r.Context(), `SELECT password_hash FROM user_accounts WHERE tenant_id=$1::uuid AND username=$2`, id.TenantID, id.Username).Scan(&currentHash); err != nil {
+		platform.WriteError(w, http.StatusNotFound, "account not found")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(in.CurrentPassword)) != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "current password is incorrect")
+		return
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte(in.NewPassword), 10)
+	if err != nil {
+		platform.WriteError(w, http.StatusInternalServerError, "could not update password")
+		return
+	}
+	_, _ = s.pool.Exec(r.Context(), `UPDATE user_accounts SET password_hash=$3, updated_at=NOW() WHERE tenant_id=$1::uuid AND username=$2`, id.TenantID, id.Username, string(newHash))
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"updated": true})
+}
+
 func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	id := IdentityFromContext(r.Context())
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT id, username, full_name, email, phone, role, department, specialization, active, created_at
+		SELECT id, username, full_name, email, phone, role, COALESCE(sub_role,''), department, specialization, active, created_at
 		FROM user_accounts WHERE tenant_id = $1::uuid ORDER BY role, full_name
 	`, id.TenantID)
 	if err != nil {
@@ -431,15 +466,15 @@ func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0)
 	for rows.Next() {
 		var uid int64
-		var u, fn, em, ph, role, dept, spec string
+		var u, fn, em, ph, role, srole, dept, spec string
 		var active bool
 		var ca time.Time
-		if err := rows.Scan(&uid, &u, &fn, &em, &ph, &role, &dept, &spec, &active, &ca); err != nil {
+		if err := rows.Scan(&uid, &u, &fn, &em, &ph, &role, &srole, &dept, &spec, &active, &ca); err != nil {
 			continue
 		}
 		out = append(out, map[string]any{
 			"id": uid, "username": u, "full_name": fn, "email": em, "phone": ph,
-			"role": role, "department": dept, "specialization": spec, "active": active, "created_at": ca,
+			"role": role, "sub_role": srole, "department": dept, "specialization": spec, "active": active, "created_at": ca,
 		})
 	}
 	platform.WriteJSON(w, http.StatusOK, out)

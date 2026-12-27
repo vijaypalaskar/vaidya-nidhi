@@ -21,6 +21,7 @@ func (h *handler) registerOrderRoutes(mux *http.ServeMux) {
 
 func (h *handler) listOrders(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
+	fromD, toD := platform.ParseDateRange(r)
 	out := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
@@ -28,8 +29,11 @@ func (h *handler) listOrders(w http.ResponseWriter, r *http.Request) {
 			       o.status, COALESCE(o.prescription_file_id, 0), COALESCE(f.original_name, ''), o.notes, o.created_by, o.created_at
 			FROM pharmacy_orders o
 			LEFT JOIN uploaded_documents f ON f.id = o.prescription_file_id
-			WHERE o.tenant_id = $1::uuid ORDER BY o.created_at DESC LIMIT 200
-		`, id.TenantID)
+			WHERE o.tenant_id = $1::uuid
+			  AND ($2 = '' OR o.created_at::date >= $2::date)
+			  AND ($3 = '' OR o.created_at::date <= $3::date)
+			ORDER BY o.created_at DESC LIMIT 300
+		`, id.TenantID, fromD, toD)
 		if err != nil {
 			return err
 		}

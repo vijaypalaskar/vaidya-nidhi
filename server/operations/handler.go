@@ -24,6 +24,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h.registerCanteenSuiteRoutes(mux)
 	h.registerWave3ERPRoutes(mux)
 	h.registerHRPayrollRoutes(mux)
+	h.registerAnalyticsAndExtrasRoutes(mux)
 	mux.HandleFunc("GET /api/ops/contracts", h.listContracts)
 	mux.HandleFunc("GET /api/ops/contracts/export.csv", h.exportContractsCSV)
 	mux.HandleFunc("POST /api/ops/contracts", h.createContract)
@@ -35,12 +36,16 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 
 func (h *handler) listCanteen(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
+	fromD, toD := platform.ParseDateRange(r)
 	items := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
 			SELECT id, order_channel, bed_code, diet_type, items, total_paise, delivery_status, delivered_by, created_at
-			FROM canteen_orders WHERE tenant_id = $1::uuid ORDER BY created_at DESC LIMIT 150
-		`, id.TenantID)
+			FROM canteen_orders WHERE tenant_id = $1::uuid
+			  AND ($2 = '' OR created_at::date >= $2::date)
+			  AND ($3 = '' OR created_at::date <= $3::date)
+			ORDER BY created_at DESC LIMIT 300
+		`, id.TenantID, fromD, toD)
 		if err != nil {
 			return err
 		}
