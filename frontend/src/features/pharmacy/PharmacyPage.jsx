@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
+import { PharmacyProTabs } from "./PharmacyProTabs.jsx";
 
 export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, notify }) {
   const [tab, setTab] = useState("orders");
@@ -172,6 +173,10 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
           { id: "indents", label: `Ward Requests (${indents.length})` },
           { id: "narcotics", label: `Controlled Drugs (${narcotics.length})` },
           { id: "pos", label: `Supplier Orders (${pos.length})` },
+          { id: "grn", label: "Receive Bill (GRN)" },
+          { id: "returns", label: "Returns" },
+          { id: "transfers", label: "Sub-Store Transfer" },
+          { id: "gst", label: "GST & Expiry" },
         ]} />
         <div className="row">
           {tab === "orders" && (
@@ -260,6 +265,10 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
       {tab === "narcotics" && (
         <table><thead><tr><th>Drug</th><th>Doctor</th><th>Qty</th><th>Dispensed By</th><th>Notes</th></tr></thead>
         <tbody>{narcotics.map((n) => <tr key={n.id}><td><strong>{n.drug_name}</strong></td><td>{n.prescribing_doctor}</td><td>{n.quantity_dispensed}</td><td>{n.dispensed_by}</td><td>{n.notes}</td></tr>)}</tbody></table>
+      )}
+
+      {["grn", "returns", "transfers", "gst"].includes(tab) && (
+        <PharmacyProTabs mode={tab} onRefresh={onRefresh} notify={notify} />
       )}
 
       {tab === "pos" && (

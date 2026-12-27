@@ -74,19 +74,26 @@ func CanAccess(role, method, path string) bool {
 			strings.HasPrefix(path, "/api/clinical/wards") ||
 			strings.HasPrefix(path, "/api/clinical/beds") ||
 			strings.HasPrefix(path, "/api/clinical/admissions") ||
+			strings.HasPrefix(path, "/api/clinical/emergency") ||
+			strings.HasPrefix(path, "/api/clinical/consents") ||
+			strings.HasPrefix(path, "/api/clinical/doctor-schedules") ||
 			strings.HasPrefix(path, "/api/finance/invoices") ||
+			strings.HasPrefix(path, "/api/finance/deposits") ||
+			strings.HasPrefix(path, "/api/finance/cash-shifts") ||
 			strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "Pharmacist", "StoreManager":
 		return strings.HasPrefix(path, "/api/pharmacy/") ||
+			strings.HasPrefix(path, "/api/ops/stores") ||
 			strings.HasPrefix(path, "/api/files") ||
 			strings.HasPrefix(path, "/api/ops/vouchers") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "LabTech", "Radiologist":
 		return strings.HasPrefix(path, "/api/clinical/diagnostics") ||
+			strings.HasPrefix(path, "/api/clinical/blood") ||
 			strings.HasPrefix(path, "/api/clinical/dicom/") ||
 			strings.HasPrefix(path, "/api/specialties/") ||
 			strings.HasPrefix(path, "/api/files/") ||
@@ -113,6 +120,8 @@ func CanAccess(role, method, path string) bool {
 	case "HR":
 		return strings.HasPrefix(path, "/api/ops/contracts") ||
 			strings.HasPrefix(path, "/api/ops/compliance") ||
+			strings.HasPrefix(path, "/api/ops/leaves") ||
+			strings.HasPrefix(path, "/api/ops/payroll") ||
 			strings.HasPrefix(path, "/api/ops/notices") ||
 			strings.HasPrefix(path, "/api/users") ||
 			(path == "/api/dashboard" && method == http.MethodGet)

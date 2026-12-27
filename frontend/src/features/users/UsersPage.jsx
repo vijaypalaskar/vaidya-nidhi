@@ -132,25 +132,39 @@ export function UsersPage({ users, session, onRefresh, notify }) {
 
         {tab === "matrix" && (
           <div className="table-wrap">
-            <table>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+              ✓ <strong>Checked</strong> = allowed (click to customize per hospital).
+            </div>
+            <table className="sticky-col-table">
               <thead>
                 <tr>
                   <th>Role</th>
-                  {PERM_KEYS.map((k) => <th key={k} style={{ fontSize: 11 }}>{k}</th>)}
+                  {PERM_KEYS.map((k) => <th key={k} style={{ fontSize: 11, textTransform: "capitalize" }}>{k.replaceAll("_", " ")}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {ALL_ROLES.filter((r) => r !== "SuperAdmin").map((role) => {
                   const row = rolePerms.find((p) => p.role === role);
                   const cur = row ? (typeof row.permissions === "string" ? JSON.parse(row.permissions || "{}") : (row.permissions || {})) : {};
+                  const defs = row?.defaults || {};
                   return (
                     <tr key={role}>
                       <td><strong>{role}</strong></td>
-                      {PERM_KEYS.map((k) => (
-                        <td key={k}>
-                          <input type="checkbox" checked={Boolean(cur[k])} onChange={() => togglePerm(role, k, cur)} />
-                        </td>
-                      ))}
+                      {PERM_KEYS.map((k) => {
+                        const effective = Object.prototype.hasOwnProperty.call(cur, k) ? Boolean(cur[k]) : Boolean(defs[k]);
+                        const isCustom = Object.prototype.hasOwnProperty.call(cur, k);
+                        return (
+                          <td key={k} style={{ textAlign: "center" }}>
+                            <input
+                              type="checkbox"
+                              title={isCustom ? "Custom override" : "Built-in default"}
+                              style={{ accentColor: isCustom ? "#0F766E" : "#94A3B8" }}
+                              checked={effective}
+                              onChange={() => togglePerm(role, k, { ...defs, ...cur })}
+                            />
+                          </td>
+                        );
+                      })}
                     </tr>
                   );
                 })}

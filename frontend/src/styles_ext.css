@@ -62,3 +62,21 @@
   background: var(--surface-subtle); padding: 12px; border-radius: 8px;
   font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 10px 0 0;
 }
+
+/* Sticky first column for wide Access Rights Matrix at 1280px */
+.sticky-col-table th:first-child,
+.sticky-col-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.05);
+}
+
+/* 80mm / 58mm Thermal Print CSS for OPD tokens, wristbands, bills & coupons */
+@media print {
+  .sidebar, .topbar, .toast-float, .mobile-menu-btn, button, .btn { display: none !important; }
+  .shell, .main, .content { display: block !important; padding: 0 !important; margin: 0 !important; background: #fff !important; }
+  .card { border: none !important; box-shadow: none !important; padding: 6px !important; }
+  .thermal-slip { width: 78mm !important; font-family: monospace !important; font-size: 11px !important; color: #000 !important; }
+}

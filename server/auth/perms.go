@@ -84,3 +84,19 @@ func (s *Service) canAccessDynamic(ctx context.Context, tenantID, role, method, 
 	}
 	return baseAllowed
 }
+
+// EffectiveDefaults returns the static baseline allow map for UI checkbox display.
+func EffectiveDefaults(role string) map[string]bool {
+	return map[string]bool{
+		"opd":            CanAccess(role, "GET", "/api/clinical/opd"),
+		"ipd":            CanAccess(role, "GET", "/api/clinical/admissions"),
+		"ot_lis":         CanAccess(role, "GET", "/api/clinical/diagnostics"),
+		"pharmacy":       CanAccess(role, "GET", "/api/pharmacy/batches"),
+		"billing":        CanAccess(role, "GET", "/api/finance/invoices"),
+		"hospitalops":    CanAccess(role, "GET", "/api/ops/assets"),
+		"vendors":        CanAccess(role, "GET", "/api/ops/contracts"),
+		"compliance":     CanAccess(role, "GET", "/api/ops/compliance"),
+		"users":          CanAccess(role, "GET", "/api/users"),
+		"reports_export": CanAccess(role, "GET", "/api/finance/invoices/export.csv"),
+	}
+}

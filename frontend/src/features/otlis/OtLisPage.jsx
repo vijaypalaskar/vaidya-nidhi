@@ -4,7 +4,23 @@ import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 
 export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, onRefresh, notify }) {
   const [tab, setTab] = useState("ot");
+  const [cssdList, setCssdList] = useState([]);
+  const [cssdOpen, setCssdOpen] = useState(false);
+  const [cssdForm, setCssdForm] = useState({ tray_code: "CSSD-GEN-101", autoclave_no: "AC-1", temp_celsius: 134, duration_min: 30, indicator_status: "Pass", tray_status: "Autoclaved" });
   const [otOpen, setOtOpen] = useState(false);
+
+  async function loadCSSD() {
+    try { setCssdList(await request("/api/clinical/cssd")); } catch { setCssdList([]); }
+  }
+  async function saveCSSD(e) {
+    e.preventDefault();
+    await request("/api/clinical/cssd", { method: "POST", body: JSON.stringify({ ...cssdForm, temp_celsius: Number(cssdForm.temp_celsius), duration_min: Number(cssdForm.duration_min) }) });
+    notify("Sterilization cycle logged"); setCssdOpen(false); loadCSSD();
+  }
+  async function advanceTray(id, tray_status) {
+    await request(`/api/clinical/cssd/${id}`, { method: "PATCH", body: JSON.stringify({ tray_status }) });
+    loadCSSD();
+  }
   const [icuOpen, setIcuOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
   const [hl7Open, setHl7Open] = useState(false);
@@ -110,13 +126,15 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
   return (
     <div className="card">
       <div className="between">
-        <Tabs active={tab} onChange={setTab} items={[
+        <Tabs active={tab} onChange={(t) => { setTab(t); if (t === "cssd") loadCSSD(); }} items={[
           { id: "ot", label: `Surgery Schedule (${otList.length})` },
           { id: "icu", label: `ICU Monitoring (${icuLogs.length})` },
           { id: "diag", label: `Lab & Scans (${diagnostics.length})` },
+          { id: "cssd", label: `CSSD Sterilization (${cssdList.length})` },
         ]} />
         <div className="row">
           {tab === "ot" && <button className="btn btn-primary" onClick={() => setOtOpen(true)}>+ Schedule OT</button>}
+          {tab === "cssd" && <button className="btn btn-primary" onClick={() => setCssdOpen(true)}>+ Log Autoclave Cycle</button>}
           {tab === "icu" && <button className="btn btn-primary" onClick={() => setIcuOpen(true)}>+ Record ICU Log</button>}
           {tab === "diag" && (
             <>
@@ -127,6 +145,24 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
           )}
         </div>
       </div>
+
+      {tab === "cssd" && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Batch</th><th>Tray Code</th><th>Autoclave</th><th>Temp / Time</th><th>Indicator</th><th>Tray Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {cssdList.map((c) => (
+                <tr key={c.id}>
+                  <td><strong>{c.batch_code}</strong></td><td>{c.tray_code}</td><td>{c.autoclave_no}</td><td>{c.temp_celsius}°C / {c.duration_min}m</td>
+                  <td><StatusBadge status={c.indicator_status} /></td><td><StatusBadge status={c.tray_status} /></td>
+                  <td>{c.tray_status === "Autoclaved" && <button className="btn btn-primary" onClick={() => advanceTray(c.id, "Issued")}>Issue to OT</button>}</td>
+                </tr>
+              ))}
+              {cssdList.length === 0 && <tr><td colSpan={7} className="muted">No sterilization cycles logged yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {tab === "ot" && (
         <div className="table-wrap">
@@ -238,6 +274,21 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
             <textarea className="input" rows={6} required value={hl7Form.payload} onChange={(e) => setHl7Form({ ...hl7Form, payload: e.target.value })} />
           </Field>
           <button className="btn btn-primary" type="submit">Parse & Post Results to LIS</button>
+        </form>
+      </Modal>
+
+      <Modal open={cssdOpen} title="Log CSSD Autoclave Sterilization Cycle" onClose={() => setCssdOpen(false)}>
+        <form onSubmit={saveCSSD} className="grid" style={{ gap: 10 }}>
+          <div className="grid grid-2" style={{ gap: 8 }}>
+            <Field label="Tray Code"><input className="input" required value={cssdForm.tray_code} onChange={(e) => setCssdForm({ ...cssdForm, tray_code: e.target.value })} /></Field>
+            <Field label="Autoclave #"><input className="input" value={cssdForm.autoclave_no} onChange={(e) => setCssdForm({ ...cssdForm, autoclave_no: e.target.value })} /></Field>
+          </div>
+          <div className="grid grid-3" style={{ gap: 8 }}>
+            <Field label="Temp °C"><input className="input" type="number" value={cssdForm.temp_celsius} onChange={(e) => setCssdForm({ ...cssdForm, temp_celsius: e.target.value })} /></Field>
+            <Field label="Duration (min)"><input className="input" type="number" value={cssdForm.duration_min} onChange={(e) => setCssdForm({ ...cssdForm, duration_min: e.target.value })} /></Field>
+            <Field label="Indicator"><select className="input" value={cssdForm.indicator_status} onChange={(e) => setCssdForm({ ...cssdForm, indicator_status: e.target.value })}><option>Pass</option><option>Fail</option><option>Pending</option></select></Field>
+          </div>
+          <button className="btn btn-primary" type="submit">Save Cycle</button>
         </form>
       </Modal>
     </div>

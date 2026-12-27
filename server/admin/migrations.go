@@ -933,6 +933,321 @@ END $$;
 GRANT USAGE, SELECT ON SEQUENCE canteen_menu_items_id_seq, canteen_inventory_id_seq, canteen_purchases_id_seq, canteen_staff_id_seq, pharmacy_orders_id_seq TO vaidya_app;
 `,
 	},
+	{
+		version: 12,
+		name:    "wave1_doctor_pharmacy_pro",
+		sql: `
+-- Doctor Desk Pro
+ALTER TABLE opd_visits
+    ADD COLUMN IF NOT EXISTS icd10_code TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS sent_to_pharmacy BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS doctor_schedules (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    doctor_username TEXT NOT NULL,
+    day_of_week TEXT NOT NULL DEFAULT 'Mon',
+    start_time TEXT NOT NULL DEFAULT '10:00',
+    end_time TEXT NOT NULL DEFAULT '14:00',
+    slot_minutes INT NOT NULL DEFAULT 15,
+    opd_fee_paise BIGINT NOT NULL DEFAULT 50000,
+    is_leave BOOLEAN NOT NULL DEFAULT FALSE,
+    leave_note TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rx_templates (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    diagnosis TEXT NOT NULL DEFAULT '',
+    icd10_code TEXT NOT NULL DEFAULT '',
+    medicines JSONB NOT NULL DEFAULT '[]'::jsonb,
+    lab_tests JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS cross_consult_requests (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT REFERENCES patients(id),
+    from_doctor TEXT NOT NULL,
+    to_doctor TEXT NOT NULL,
+    department TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL,
+    response TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Seen','Closed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ipd_progress_notes (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    admission_id BIGINT NOT NULL REFERENCES ipd_admissions(id) ON DELETE CASCADE,
+    author_username TEXT NOT NULL,
+    note_text TEXT NOT NULL,
+    plan_text TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Pharmacy ERP Pro
+CREATE TABLE IF NOT EXISTS pharmacy_grn (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    grn_no TEXT NOT NULL,
+    vendor_name TEXT NOT NULL,
+    invoice_no TEXT NOT NULL DEFAULT '',
+    drug_name TEXT NOT NULL,
+    generic_name TEXT NOT NULL DEFAULT '',
+    batch_number TEXT NOT NULL,
+    expiry_date DATE NOT NULL,
+    qty INT NOT NULL DEFAULT 0,
+    free_qty INT NOT NULL DEFAULT 0,
+    ptr_paise BIGINT NOT NULL DEFAULT 0,
+    mrp_paise BIGINT NOT NULL DEFAULT 0,
+    gst_percent NUMERIC(5,2) NOT NULL DEFAULT 12.00,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS pharmacy_returns (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    return_no TEXT NOT NULL,
+    patient_name TEXT NOT NULL,
+    drug_name TEXT NOT NULL,
+    batch_number TEXT NOT NULL DEFAULT '',
+    qty INT NOT NULL DEFAULT 1,
+    refund_paise BIGINT NOT NULL DEFAULT 0,
+    restocked BOOLEAN NOT NULL DEFAULT TRUE,
+    reason TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS pharmacy_stock_transfers (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    transfer_no TEXT NOT NULL,
+    from_store TEXT NOT NULL DEFAULT 'MainPharmacy',
+    to_store TEXT NOT NULL DEFAULT 'IPDPharmacy',
+    drug_name TEXT NOT NULL,
+    batch_number TEXT NOT NULL DEFAULT '',
+    qty INT NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'Transferred' CHECK (status IN ('Requested','Transferred','Received')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Wave 2: Canteen Pro, Blood Bank, Emergency/MLC, CSSD
+CREATE TABLE IF NOT EXISTS canteen_recipes (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    menu_item_name TEXT NOT NULL,
+    ingredient_name TEXT NOT NULL,
+    qty_per_plate NUMERIC(10,3) NOT NULL DEFAULT 0.1,
+    unit TEXT NOT NULL DEFAULT 'kg',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS blood_donors (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    donor_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    blood_group TEXT NOT NULL,
+    age INT NOT NULL DEFAULT 25,
+    last_donated DATE,
+    screening_status TEXT NOT NULL DEFAULT 'Cleared' CHECK (screening_status IN ('Pending','Cleared','Deferred')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS blood_inventory (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    bag_code TEXT NOT NULL,
+    blood_group TEXT NOT NULL,
+    component TEXT NOT NULL DEFAULT 'PRBC' CHECK (component IN ('WholeBlood','PRBC','FFP','Platelets','Cryo')),
+    units INT NOT NULL DEFAULT 1,
+    expiry_date DATE NOT NULL,
+    screened_safe BOOLEAN NOT NULL DEFAULT TRUE,
+    status TEXT NOT NULL DEFAULT 'Available' CHECK (status IN ('Available','Reserved','Issued','Discarded','Expired')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS blood_issues (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    bag_id BIGINT REFERENCES blood_inventory(id) ON DELETE SET NULL,
+    bag_code TEXT NOT NULL,
+    blood_group TEXT NOT NULL,
+    patient_name TEXT NOT NULL,
+    cross_match_status TEXT NOT NULL DEFAULT 'Compatible',
+    issued_by TEXT NOT NULL DEFAULT '',
+    issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS emergency_cases (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    case_no TEXT NOT NULL,
+    patient_name TEXT NOT NULL,
+    age_gender TEXT NOT NULL DEFAULT 'Unknown',
+    phone TEXT NOT NULL DEFAULT '',
+    triage_level TEXT NOT NULL DEFAULT 'Yellow' CHECK (triage_level IN ('Red','Yellow','Green','Black')),
+    chief_complaint TEXT NOT NULL DEFAULT '',
+    is_mlc BOOLEAN NOT NULL DEFAULT FALSE,
+    police_station TEXT NOT NULL DEFAULT '',
+    mlc_number TEXT NOT NULL DEFAULT '',
+    brought_by TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Admitted','TransferredToOT','Discharged','Expired')),
+    attending_doctor TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS cssd_cycles (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    batch_code TEXT NOT NULL,
+    tray_code TEXT NOT NULL,
+    autoclave_no TEXT NOT NULL DEFAULT 'AC-1',
+    temp_celsius INT NOT NULL DEFAULT 134,
+    duration_min INT NOT NULL DEFAULT 30,
+    indicator_status TEXT NOT NULL DEFAULT 'Pass' CHECK (indicator_status IN ('Pending','Pass','Fail')),
+    tray_status TEXT NOT NULL DEFAULT 'Autoclaved' CHECK (tray_status IN ('Dirty','Washing','Autoclaved','Issued')),
+    issued_to_ot TEXT NOT NULL DEFAULT '',
+    operator_name TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Wave 3: Central Stores/Linen, HR Payroll & Leave, Cash Shift Handover, Advance Deposits, Digital Consent
+CREATE TABLE IF NOT EXISTS store_items (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    store_type TEXT NOT NULL DEFAULT 'Surgical' CHECK (store_type IN ('Surgical','General','Linen','Engineering')),
+    item_code TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    quantity INT NOT NULL DEFAULT 0,
+    unit TEXT NOT NULL DEFAULT 'pcs',
+    reorder_level INT NOT NULL DEFAULT 10,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS store_movements (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    item_id BIGINT REFERENCES store_items(id) ON DELETE CASCADE,
+    item_name TEXT NOT NULL,
+    store_type TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('Issued','Received','SentToWash','ReturnedClean','Condemned')),
+    department TEXT NOT NULL DEFAULT '',
+    qty INT NOT NULL DEFAULT 1,
+    notes TEXT NOT NULL DEFAULT '',
+    actor_username TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS staff_leaves (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_username TEXT NOT NULL,
+    employee_name TEXT NOT NULL,
+    leave_type TEXT NOT NULL DEFAULT 'Casual' CHECK (leave_type IN ('Casual','Sick','Earned','Unpaid')),
+    from_date DATE NOT NULL,
+    to_date DATE NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Approved','Rejected')),
+    decided_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payroll_runs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    payroll_month TEXT NOT NULL,
+    employee_name TEXT NOT NULL,
+    role_name TEXT NOT NULL DEFAULT '',
+    gross_paise BIGINT NOT NULL DEFAULT 0,
+    pf_paise BIGINT NOT NULL DEFAULT 0,
+    esic_paise BIGINT NOT NULL DEFAULT 0,
+    pt_paise BIGINT NOT NULL DEFAULT 0,
+    canteen_deduct_paise BIGINT NOT NULL DEFAULT 0,
+    net_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Approved','Paid')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS cash_shifts (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    cashier_username TEXT NOT NULL,
+    shift_name TEXT NOT NULL DEFAULT 'Morning',
+    opening_float_paise BIGINT NOT NULL DEFAULT 0,
+    cash_collected_paise BIGINT NOT NULL DEFAULT 0,
+    upi_collected_paise BIGINT NOT NULL DEFAULT 0,
+    card_collected_paise BIGINT NOT NULL DEFAULT 0,
+    denominations JSONB NOT NULL DEFAULT '{}'::jsonb,
+    closing_cash_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','HandedOver')),
+    opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    closed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS patient_deposits (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT REFERENCES patients(id),
+    patient_name TEXT NOT NULL,
+    receipt_no TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'Deposit' CHECK (kind IN ('Deposit','Refund','Adjusted')),
+    mode TEXT NOT NULL DEFAULT 'UPI',
+    amount_paise BIGINT NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS consent_records (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT REFERENCES patients(id),
+    patient_name TEXT NOT NULL,
+    consent_type TEXT NOT NULL DEFAULT 'Admission',
+    signed_by_name TEXT NOT NULL,
+    signature_data TEXT NOT NULL DEFAULT '',
+    recorded_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    all_new TEXT[] := ARRAY[
+        'doctor_schedules','rx_templates','cross_consult_requests','ipd_progress_notes',
+        'pharmacy_grn','pharmacy_returns','pharmacy_stock_transfers',
+        'canteen_recipes','blood_donors','blood_inventory','blood_issues',
+        'emergency_cases','cssd_cycles',
+        'store_items','store_movements','staff_leaves','payroll_runs',
+        'cash_shifts','patient_deposits','consent_records'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY all_new LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

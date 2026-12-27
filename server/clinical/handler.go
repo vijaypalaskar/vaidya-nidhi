@@ -151,7 +151,7 @@ func (h *handler) listOPD(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	err := platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
-			SELECT v.id, v.patient_id, p.uhid, p.full_name, p.phone, p.gender, p.age_years,
+			SELECT v.id, v.patient_id, p.uhid, p.full_name, p.phone, p.gender, p.age_years, p.allergies,
 			       v.doctor_username, v.department, v.token_number, v.channel, v.status,
 			       v.chief_complaint, v.soap_notes, v.prescriptions, v.vitals, v.fee_paise, v.payment_status, v.created_at
 			FROM opd_visits v
@@ -166,13 +166,13 @@ func (h *handler) listOPD(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var vid, pid, fee int64
 			var age, tok int
-			var uhid, pname, phone, gender, doc, dept, ch, st, cc, pst string
+			var uhid, pname, phone, gender, allergies, doc, dept, ch, st, cc, pst string
 			var soap, rx, vit json.RawMessage
 			var ca time.Time
-			if rows.Scan(&vid, &pid, &uhid, &pname, &phone, &gender, &age, &doc, &dept, &tok, &ch, &st, &cc, &soap, &rx, &vit, &fee, &pst, &ca) == nil {
+			if rows.Scan(&vid, &pid, &uhid, &pname, &phone, &gender, &age, &allergies, &doc, &dept, &tok, &ch, &st, &cc, &soap, &rx, &vit, &fee, &pst, &ca) == nil {
 				items = append(items, map[string]any{
 					"id": vid, "patient_id": pid, "uhid": uhid, "patient_name": pname, "phone": phone,
-					"gender": gender, "age_years": age, "doctor_username": doc, "department": dept,
+					"gender": gender, "age_years": age, "allergies": allergies, "doctor_username": doc, "department": dept,
 					"token_number": tok, "channel": ch, "status": st, "chief_complaint": cc,
 					"soap_notes": soap, "prescriptions": rx, "vitals": vit,
 					"fee_inr": float64(fee) / 100.0, "payment_status": pst, "created_at": ca,
