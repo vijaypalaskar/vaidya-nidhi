@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { CsvExportButton } from "../../components/CsvTools.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, notify, forcedTab = "" }) {
   const [tab, setTab] = useState(forcedTab || "invoices");
@@ -129,7 +130,7 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
         ]} />
         ) : <div className="muted" style={{ fontSize: 13 }}>Billing, Claims & Accounts</div>}
         <div className="row">
-          <a className="btn" href="/api/finance/excel.xlsx" target="_blank" rel="noreferrer">⬇ Excel (.xlsx)</a>
+          <button type="button" className="btn" onClick={() => downloadFile("/api/finance/excel.xlsx", "billing-report.xlsx")}>⬇ Excel (.xlsx)</button>
           <CsvExportButton href="/api/finance/invoices/export.csv" label="Invoices CSV" />
           <a className="btn" href="/api/finance/tally.xml">⬇ Tally XML</a>
           <a className="btn" href="/api/finance/zoho.csv">⬇ Zoho CSV</a>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, KPI, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { DateRangeBar, buildDateQuery } from "../../components/DateRangeBar.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 const CHANNEL_LABELS = {
   IPDDiet: "Patient Diet",
@@ -198,7 +199,7 @@ export function CanteenPage({ canteen, onRefresh, notify, forcedTab = "" }) {
           <>
             <div className="between mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
               <DateRangeBar period={dateRange.period} from={dateRange.from} to={dateRange.to} onChange={setDateRange} />
-              <a className="btn" style={{ padding: "4px 10px", fontSize: 12 }} href={`/api/ops/canteen/excel.xlsx${buildDateQuery(dateRange) ? "?" + buildDateQuery(dateRange) : ""}`} target="_blank" rel="noreferrer">⬇ Excel (.xlsx)</a>
+              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => downloadFile(`/api/ops/canteen/excel.xlsx${buildDateQuery(dateRange) ? "?" + buildDateQuery(dateRange) : ""}`, "canteen-report.xlsx")}>⬇ Excel (.xlsx)</button>
             </div>
             <div className="row mt-2" style={{ gap: 6, flexWrap: "wrap" }}>
               {[["all", "All"], ["IPDDiet", "Patient Diet"], ["VisitorPOS", "Visitor Counter"], ["StaffCoupon", "Staff Meals"], ["WhatsAppRoom", "Room Orders"]].map(([id, lbl]) => (

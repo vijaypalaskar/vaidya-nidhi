@@ -1,20 +1,14 @@
 import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, KPI, Modal, StatusBadge } from "../../components/ui.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 const UNITS = ["All", "Hospital", "Canteen", "Pathology", "Pharmacy"];
 const MONTHS_NOW = () => new Date().toISOString().slice(0, 7);
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
 function downloadAuth(url, fallbackName) {
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fallbackName || "";
-  a.target = "_blank";
-  a.rel = "noreferrer";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadFile(url, fallbackName).catch(() => {});
 }
 
 export function HrAppPages({ section = "dashboard", session, unitScope = "", notify }) {

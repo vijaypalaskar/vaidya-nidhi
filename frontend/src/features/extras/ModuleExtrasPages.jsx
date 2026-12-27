@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { StatusBadge } from "../../components/ui.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 export function ModuleExtrasPages({ mode = "wastage", notify }) {
   const [wastage, setWastage] = useState([]);
@@ -21,7 +22,7 @@ export function ModuleExtrasPages({ mode = "wastage", notify }) {
         <div className="card">
           <div className="between">
             <div><h3>Daily Wastage & Spoilage Log</h3><div className="muted" style={{ fontSize: 12.5 }}>Track leftover food or spoiled groceries (Total logged loss: ₹{loss.toLocaleString("en-IN")})</div></div>
-            <a className="btn" href="/api/ops/canteen/excel.xlsx" target="_blank" rel="noreferrer">⬇ Export Excel (.xlsx)</a>
+            <button type="button" className="btn" onClick={() => downloadFile("/api/ops/canteen/excel.xlsx", "canteen-report.xlsx")}>⬇ Export Excel (.xlsx)</button>
           </div>
           <form onSubmit={async (e) => { e.preventDefault(); await request("/api/ops/canteen/wastage", { method: "POST", body: JSON.stringify({ ...wForm, quantity: Number(wForm.quantity), est_loss_inr: Number(wForm.est_loss_inr) }) }); notify("Wastage logged"); setWForm({ ...wForm, item_name: "" }); load(); }} className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
             <input className="input" required style={{ width: 200 }} placeholder="Item (e.g. Dal / Tomatoes)" value={wForm.item_name} onChange={(e) => setWForm({ ...wForm, item_name: e.target.value })} />

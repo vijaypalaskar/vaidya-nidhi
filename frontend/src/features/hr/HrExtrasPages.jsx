@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, KPI, Modal, StatusBadge } from "../../components/ui.jsx";
+import { downloadFile } from "../../lib/download.js";
 
 export function HrExtrasPages({ section = "history", session, notify }) {
   const [year, setYear] = useState(new Date().getFullYear().toString());
@@ -47,7 +48,7 @@ export function HrExtrasPages({ section = "history", session, notify }) {
             <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(e.target.value)}>
               <option value="2026">2026</option><option value="2025">2025</option><option value="All">All Years</option>
             </select>
-            <a className="btn btn-primary" href={`/api/hr/excel/payroll.xlsx?month=${history[0]?.month || "2026-12"}`} target="_blank" rel="noreferrer">⬇ Export Latest Excel (.xlsx)</a>
+            <button type="button" className="btn btn-primary" onClick={() => downloadFile(`/api/hr/excel/payroll.xlsx?month=${history[0]?.month || "2026-12"}`, `payroll-${history[0]?.month || "2026-12"}.xlsx`)}>⬇ Export Latest Excel (.xlsx)</button>
           </div>
         </div>
         <div className="grid grid-3">
@@ -75,7 +76,7 @@ export function HrExtrasPages({ section = "history", session, notify }) {
                       <strong>₹{Number(m.net_inr).toLocaleString("en-IN")}</strong>
                       {prev && <div style={{ fontSize: 11, color: diff >= 0 ? "#0f766e" : "#dc2626" }}>{diff >= 0 ? "▲" : "▼"} ₹{Math.abs(Math.round(diff)).toLocaleString("en-IN")}</div>}
                     </td>
-                    <td><a className="btn" style={{ padding: "3px 8px", fontSize: 11.5 }} href={`/api/hr/excel/payroll.xlsx?month=${m.month}`} target="_blank" rel="noreferrer">⬇ .xlsx</a></td>
+                    <td><button type="button" className="btn" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => downloadFile(`/api/hr/excel/payroll.xlsx?month=${m.month}`, `payroll-${m.month}.xlsx`)}>⬇ .xlsx</button></td>
                   </tr>
                 );
               })}

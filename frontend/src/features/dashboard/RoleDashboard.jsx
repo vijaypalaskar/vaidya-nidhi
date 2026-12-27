@@ -112,13 +112,13 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                   <YAxis fontSize={11} />
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} />
                   <Legend />
-                  <Line type="monotone" dataKey="gross" name="Gross ₹" stroke="#2563eb" strokeWidth={2.5} />
-                  <Line type="monotone" dataKey="net" name="Net ₹" stroke="#0f766e" strokeWidth={2.5} />
+                  <Line type="monotone" dataKey="gross" name="Gross ₹" stroke="#2563eb" strokeWidth={2.5} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="net" name="Net ₹" stroke="#0f766e" strokeWidth={2.5} isAnimationActive={false} />
                 </LineChart>
               </ChartCard>
               <ChartCard title="Staff Distribution by Unit" sub="Hospital, Canteen, Pathology & Pharmacy">
                 <PieChart>
-                  <Pie data={data.hr_unit_split || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label>
+                  <Pie data={data.hr_unit_split || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label isAnimationActive={false}>
                     {(data.hr_unit_split || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
@@ -134,13 +134,13 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="month" fontSize={11} /><YAxis fontSize={11} />
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} /><Legend />
-                  <Bar dataKey="sales" name="Sales ₹" fill="#0f766e" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="expense" name="Expense ₹" fill="#d97706" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sales" name="Sales ₹" fill="#0f766e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="expense" name="Expense ₹" fill="#d97706" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ChartCard>
               <ChartCard title="Orders by Channel" sub="Patient Diet, Visitor Counter, Staff & Room">
                 <PieChart>
-                  <Pie data={data.canteen_by_channel || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label>
+                  <Pie data={data.canteen_by_channel || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label isAnimationActive={false}>
                     {(data.canteen_by_channel || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} /><Legend />
@@ -156,12 +156,12 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="month" fontSize={11} /><YAxis fontSize={11} />
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} />
-                  <Area type="monotone" dataKey="sales" name="Sales ₹" stroke="#0f766e" fill="#99f6e4" strokeWidth={2.5} />
+                  <Area type="monotone" dataKey="sales" name="Sales ₹" stroke="#0f766e" fill="#99f6e4" strokeWidth={2.5} isAnimationActive={false} />
                 </AreaChart>
               </ChartCard>
               <ChartCard title="Medicine Stock Health" sub="Healthy vs Low vs Near-Expiry vs Expired">
                 <PieChart>
-                  <Pie data={data.pharmacy_stock_health || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label>
+                  <Pie data={data.pharmacy_stock_health || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label isAnimationActive={false}>
                     {(data.pharmacy_stock_health || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
                   <Tooltip /><Legend />
@@ -177,13 +177,13 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="month" fontSize={11} /><YAxis fontSize={11} />
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} /><Legend />
-                  <Bar dataKey="billed" name="Billed ₹" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="collected" name="Collected ₹" fill="#0f766e" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="billed" name="Billed ₹" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="collected" name="Collected ₹" fill="#0f766e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ChartCard>
               <ChartCard title="Revenue by Payer Type" sub="Self, TPA, MJPJAY & Corporate">
                 <PieChart>
-                  <Pie data={data.billing_by_payer || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label>
+                  <Pie data={data.billing_by_payer || []} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label isAnimationActive={false}>
                     {(data.billing_by_payer || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
                   <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} /><Legend />
@@ -198,7 +198,7 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                 <PieChart>
                   <Pie
                     data={isLab ? (data.diagnostics_by_kind || []) : (data.revenue_mix || [])}
-                    dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label
+                    dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={85} label isAnimationActive={false}
                   >
                     {(isLab ? (data.diagnostics_by_kind || []) : (data.revenue_mix || [])).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
@@ -211,16 +211,16 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                     <XAxis dataKey="month" fontSize={11} /><YAxis fontSize={11} />
                     <Tooltip formatter={(v) => `₹${Number(v).toLocaleString("en-IN")}`} />
-                    <Line type="monotone" dataKey="net" name="Net ₹" stroke="#0f766e" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="net" name="Net ₹" stroke="#0f766e" strokeWidth={2.5} isAnimationActive={false} />
                   </LineChart>
                 ) : (
                   <BarChart data={data.beds_by_ward || []}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                     <XAxis dataKey="ward" fontSize={10} /><YAxis fontSize={11} />
                     <Tooltip /><Legend />
-                    <Bar dataKey="occupied" stackId="a" name="Occupied" fill="#dc2626" />
-                    <Bar dataKey="cleaning" stackId="a" name="Cleaning" fill="#d97706" />
-                    <Bar dataKey="available" stackId="a" name="Available" fill="#0f766e" />
+                    <Bar dataKey="occupied" stackId="a" name="Occupied" fill="#dc2626" isAnimationActive={false} />
+                    <Bar dataKey="cleaning" stackId="a" name="Cleaning" fill="#d97706" isAnimationActive={false} />
+                    <Bar dataKey="available" stackId="a" name="Available" fill="#0f766e" isAnimationActive={false} />
                   </BarChart>
                 )}
               </ChartCard>
