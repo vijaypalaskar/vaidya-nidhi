@@ -556,7 +556,7 @@ BEGIN
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
         EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
         EXECUTE format(
-            'CREATE POLICY tenant_isolation ON %I USING (current_setting(''app.tenant_id'', true) IS NULL OR current_setting(''app.tenant_id'', true) = '''' OR tenant_id = current_setting(''app.tenant_id'', true)::uuid)',
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
             tbl
         );
     END LOOP;
@@ -583,7 +583,228 @@ CREATE INDEX IF NOT EXISTS ai_usage_tenant_month_idx ON ai_usage_logs (tenant_id
 ALTER TABLE ai_usage_logs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON ai_usage_logs;
 CREATE POLICY tenant_isolation ON ai_usage_logs
-    USING (current_setting('app.tenant_id', true) IS NULL OR current_setting('app.tenant_id', true) = '' OR tenant_id = current_setting('app.tenant_id', true)::uuid);
+    USING (NULLIF(current_setting('app.tenant_id', true), '') IS NULL OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+`,
+	},
+	{
+		version: 7,
+		name:    "phase2_roles_checklists_ops_partner_mode",
+		sql: `
+-- 1. Pharmacy Partner Mode on tenants
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS tenant_type TEXT NOT NULL DEFAULT 'hospital'
+    CHECK (tenant_type IN ('hospital','pharmacy_partner','lab_partner'));
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS parent_tenant_id UUID REFERENCES tenants(id) ON DELETE SET NULL;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS drug_license_no TEXT NOT NULL DEFAULT '';
+
+-- 2. Expand hospital roles (30 Palash-aligned roles)
+ALTER TABLE user_accounts DROP CONSTRAINT IF EXISTS user_accounts_role_check;
+ALTER TABLE user_accounts ADD CONSTRAINT user_accounts_role_check CHECK (role IN (
+    'SuperAdmin','HospitalAdmin','MedicalSuperintendent','Doctor','AssistantDoctor',
+    'Anesthetist','Nurse','NursingHead','Dietitian','Physiotherapist','Reception',
+    'Pharmacist','StoreManager','LabTech','Radiologist','Billing','Cashier',
+    'TPADesk','Accountant','MRD','BiomedicalEngineer','HR','Security',
+    'Housekeeping','CanteenStaff','Phlebotomist','AmbulanceDriver',
+    'ReferringGP','Patient','Family'
+));
+
+-- 3. Customizable per-tenant role permissions matrix
+CREATE TABLE IF NOT EXISTS role_permissions (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, role)
+);
+
+-- 4. OTP attempt lockout column
+ALTER TABLE otp_challenges ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
+
+-- 5. Admit & 5-Department Discharge Checklists on ipd_admissions
+ALTER TABLE ipd_admissions ADD COLUMN IF NOT EXISTS admit_checklist JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE ipd_admissions ADD COLUMN IF NOT EXISTS discharge_checklist JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- 6. Nursing Vitals/Fluid I/O & MAR (Medication Administration Record)
+CREATE TABLE IF NOT EXISTS nursing_vitals (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    admission_id BIGINT NOT NULL REFERENCES ipd_admissions(id) ON DELETE CASCADE,
+    temp_f NUMERIC(4,1) DEFAULT 98.6,
+    bp_systolic INT DEFAULT 120,
+    bp_diastolic INT DEFAULT 80,
+    pulse INT DEFAULT 76,
+    spo2 INT DEFAULT 98,
+    fluid_in_ml INT DEFAULT 0,
+    fluid_out_ml INT DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    recorded_by TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS mar_entries (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    admission_id BIGINT NOT NULL REFERENCES ipd_admissions(id) ON DELETE CASCADE,
+    drug_name TEXT NOT NULL,
+    dose TEXT NOT NULL,
+    route TEXT NOT NULL DEFAULT 'Oral',
+    status TEXT NOT NULL DEFAULT 'Given' CHECK (status IN ('Scheduled','Given','Held','Refused')),
+    given_by TEXT NOT NULL,
+    given_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 7. Biomedical Assets & AMC/CMC tracker
+CREATE TABLE IF NOT EXISTS biomedical_assets (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    asset_code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    department TEXT NOT NULL DEFAULT 'ICU',
+    manufacturer TEXT NOT NULL DEFAULT '',
+    serial_no TEXT NOT NULL DEFAULT '',
+    amc_vendor TEXT NOT NULL DEFAULT '',
+    amc_expiry DATE,
+    last_calibrated DATE,
+    next_calibration DATE,
+    status TEXT NOT NULL DEFAULT 'Operational' CHECK (status IN ('Operational','UnderMaintenance','CalibrationDue','Breakdown','Retired')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, asset_code)
+);
+
+-- 8. Helpdesk / Patient Grievance & Internal Maintenance Tickets
+CREATE TABLE IF NOT EXISTS helpdesk_tickets (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    ticket_no TEXT NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('PatientFeedback','Maintenance','IT','Biomedical','BillingQuery','Safety')),
+    priority TEXT NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low','Medium','High','Critical')),
+    location TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    assigned_to TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','InProgress','Resolved','Closed')),
+    sla_due_at TIMESTAMPTZ,
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, ticket_no)
+);
+
+-- 9. Hospital Circulars, Notices & Broadcasts
+CREATE TABLE IF NOT EXISTS hospital_notices (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    audience TEXT NOT NULL DEFAULT 'AllStaff' CHECK (audience IN ('AllStaff','Doctors','Nursing','FrontDesk','FieldOps')),
+    priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Normal','Urgent','Critical')),
+    published_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 10. Alert & Notification Channel Policies
+CREATE TABLE IF NOT EXISTS alert_policies (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    event_key TEXT NOT NULL,
+    channels JSONB NOT NULL DEFAULT '{"fcm":true,"whatsapp":false,"sms":false}'::jsonb,
+    quiet_hours_bypass BOOLEAN NOT NULL DEFAULT FALSE,
+    monthly_cap INT NOT NULL DEFAULT 5000,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, event_key)
+);
+
+-- 11. Petty Cash & Purchase Approval Expense Vouchers (dual approval)
+CREATE TABLE IF NOT EXISTS expense_vouchers (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    voucher_no TEXT NOT NULL,
+    vendor_name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Supplies',
+    amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Approved','Rejected','Paid')),
+    requested_by TEXT NOT NULL,
+    approved_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, voucher_no)
+);
+
+-- 12. Automated WhatsApp / Follow-Up / Vaccine Reminder Schedules
+CREATE TABLE IF NOT EXISTS reminder_schedules (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('Vaccine','IVFScan','FollowUp','AMCExpiry')),
+    recipient_name TEXT NOT NULL,
+    recipient_phone TEXT NOT NULL,
+    message TEXT NOT NULL,
+    due_at TIMESTAMPTZ NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Sent','Skipped')),
+    last_error TEXT NOT NULL DEFAULT '',
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Enable PostgreSQL Row-Level Security on all new Phase 2 tables
+DO $$
+DECLARE
+    tbl TEXT;
+    new_rls TEXT[] := ARRAY[
+        'role_permissions','nursing_vitals','mar_entries','biomedical_assets',
+        'helpdesk_tickets','hospital_notices','alert_policies','expense_vouchers','reminder_schedules'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY new_rls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+    END LOOP;
+END $$;
+`,
+	},
+	{
+		version: 8,
+		name:    "non_superuser_vaidya_app_role",
+		sql: `
+-- Create dedicated non-superuser runtime role (NOBYPASSRLS) so PostgreSQL physically enforces RLS.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vaidya_app') THEN
+        CREATE ROLE vaidya_app LOGIN PASSWORD 'vaidya_app_local_change_me'
+            NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO vaidya_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vaidya_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO vaidya_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO vaidya_app;
+`,
+	},
+	{
+		version: 9,
+		name:    "safe_rls_nullif_policies",
+		sql: `
+-- PostgreSQL OR does not guarantee short-circuit evaluation; use NULLIF(..., '')::uuid
+-- so pooled non-superuser connections where set_config('app.tenant_id', ..., true) reverts
+-- to '' never fail with SQLSTATE 22P02 (invalid input syntax for type uuid: "").
+DO $$
+DECLARE
+    rec RECORD;
+BEGIN
+    FOR rec IN SELECT tablename FROM pg_policies WHERE schemaname = 'public' AND policyname = 'tenant_isolation' LOOP
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', rec.tablename);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            rec.tablename
+        );
+    END LOOP;
+END $$;
 `,
 	},
 }

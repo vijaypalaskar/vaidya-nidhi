@@ -19,7 +19,7 @@ class VoiceNoteService {
       if (!ok) return;
     }
     await _stt.listen(
-      localeId: localeId,
+      listenOptions: SpeechListenOptions(localeId: localeId),
       onResult: (res) => onResult(res.recognizedWords),
     );
   }

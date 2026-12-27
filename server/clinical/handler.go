@@ -363,7 +363,8 @@ func (h *handler) listAdmissions(w http.ResponseWriter, r *http.Request) {
 		rows, err := tx.Query(r.Context(), `
 			SELECT a.id, a.ipd_number, a.patient_id, p.full_name, p.uhid, a.attending_doctor,
 			       COALESCE(b.bed_code,''), a.admission_type, a.diagnosis, a.diet_order,
-			       a.discharge_summary, a.status, a.gate_pass_code, a.admitted_at
+			       a.discharge_summary, a.status, a.gate_pass_code, a.admitted_at,
+			       COALESCE(a.admit_checklist, '{}'::jsonb), COALESCE(a.discharge_checklist, '{}'::jsonb)
 			FROM ipd_admissions a
 			JOIN patients p ON p.id = a.patient_id
 			LEFT JOIN beds b ON b.id = a.bed_id
@@ -377,11 +378,13 @@ func (h *handler) listAdmissions(w http.ResponseWriter, r *http.Request) {
 			var aid, pid int64
 			var ipd, pname, uhid, doc, bed, atype, diag, diet, ds, st, gp string
 			var adAt time.Time
-			if rows.Scan(&aid, &ipd, &pid, &pname, &uhid, &doc, &bed, &atype, &diag, &diet, &ds, &st, &gp, &adAt) == nil {
+			var admitCL, dischargeCL json.RawMessage
+			if rows.Scan(&aid, &ipd, &pid, &pname, &uhid, &doc, &bed, &atype, &diag, &diet, &ds, &st, &gp, &adAt, &admitCL, &dischargeCL) == nil {
 				items = append(items, map[string]any{
 					"id": aid, "ipd_number": ipd, "patient_id": pid, "patient_name": pname, "uhid": uhid,
 					"attending_doctor": doc, "bed_code": bed, "admission_type": atype, "diagnosis": diag,
 					"diet_order": diet, "discharge_summary": ds, "status": st, "gate_pass_code": gp, "admitted_at": adAt,
+					"admit_checklist": admitCL, "discharge_checklist": dischargeCL,
 				})
 			}
 		}
@@ -446,10 +449,34 @@ func (h *handler) dischargePatient(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		DischargeSummary string `json:"discharge_summary"`
+		ForceOverride    bool   `json:"force_override"`
 	}
 	_ = platform.DecodeJSON(w, r, 64<<10, &in)
 	gatePass := fmt.Sprintf("GP-%d-%s", aid, time.Now().Format("1504"))
+	var blockedBy []string
 	err = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		var rawCL json.RawMessage
+		if err := tx.QueryRow(r.Context(), `
+			SELECT COALESCE(discharge_checklist, '{}'::jsonb)
+			FROM ipd_admissions WHERE tenant_id = $1::uuid AND id = $2
+		`, id.TenantID, aid).Scan(&rawCL); err != nil {
+			return err
+		}
+		if !in.ForceOverride && len(rawCL) > 0 {
+			var cl map[string]any
+			if json.Unmarshal(rawCL, &cl) == nil && len(cl) > 0 {
+				for _, k := range []string{"doctor", "nursing", "pharmacy", "billing", "security"} {
+					if v, ok := cl[k]; ok {
+						if b, isBool := v.(bool); isBool && !b {
+							blockedBy = append(blockedBy, k)
+						}
+					}
+				}
+				if len(blockedBy) > 0 {
+					return nil
+				}
+			}
+		}
 		var bedID *int64
 		if err := tx.QueryRow(r.Context(), `
 			UPDATE ipd_admissions
@@ -468,6 +495,13 @@ func (h *handler) dischargePatient(w http.ResponseWriter, r *http.Request) {
 		platform.DatabaseError(h.Logger, w, "discharge patient", err)
 		return
 	}
+	if len(blockedBy) > 0 {
+		platform.WriteJSON(w, http.StatusConflict, map[string]any{
+			"error":      "Discharge Gate-Pass locked pending department clearances",
+			"blocked_by": blockedBy,
+		})
+		return
+	}
 	if h.Notifications != nil {
 		_ = h.Notifications.SendToRole(r.Context(), id.TenantID, "Housekeeping", "Bed Turnaround Alert", "Patient discharged. Please clean & mark bed ready.")
 	}
@@ -479,7 +513,7 @@ func (h *handler) listOT(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
-			SELECT o.id, p.full_name, o.ot_room, o.procedure_name, o.surgeon_username, o.cssd_tray_code, o.scheduled_at, o.status
+			SELECT o.id, p.full_name, o.ot_room, o.procedure_name, o.surgeon_username, o.cssd_tray_code, o.scheduled_at, o.status, COALESCE(o.who_checklist, '{}'::jsonb)
 			FROM ot_schedules o JOIN patients p ON p.id = o.patient_id
 			WHERE o.tenant_id = $1::uuid ORDER BY o.scheduled_at DESC LIMIT 100
 		`, id.TenantID)
@@ -491,10 +525,12 @@ func (h *handler) listOT(w http.ResponseWriter, r *http.Request) {
 			var oid int64
 			var pname, room, proc, surg, tray, st string
 			var sa time.Time
-			if rows.Scan(&oid, &pname, &room, &proc, &surg, &tray, &sa, &st) == nil {
+			var who json.RawMessage
+			if rows.Scan(&oid, &pname, &room, &proc, &surg, &tray, &sa, &st, &who) == nil {
 				items = append(items, map[string]any{
 					"id": oid, "patient_name": pname, "ot_room": room, "procedure_name": proc,
 					"surgeon_username": surg, "cssd_tray_code": tray, "scheduled_at": sa, "status": st,
+					"who_checklist": who,
 				})
 			}
 		}
@@ -743,10 +779,31 @@ func (h *handler) syncDelta(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if tag.RowsAffected() > 0 {
-				applied++
-			} else {
-				skipped++
+			applied++
+			// Real offline delta replay for Reception / Pharmacy / Billing queues
+			var p map[string]any
+			if len(m.Payload) > 0 && json.Unmarshal(m.Payload, &p) == nil {
+				switch m.EntityType {
+				case "patient", "patient_opd":
+					name := fmt.Sprint(p["full_name"])
+					phone := fmt.Sprint(p["phone"])
+					if name != "" && name != "<nil>" {
+						uhid := fmt.Sprintf("OFF-%s-%d", time.Now().Format("0601021504"), applied)
+						var pid int64
+						_ = tx.QueryRow(r.Context(), `
+							INSERT INTO patients (tenant_id, uhid, full_name, phone) VALUES ($1::uuid, $2, $3, $4) RETURNING id
+						`, id.TenantID, uhid, name, phone).Scan(&pid)
+						if m.EntityType == "patient_opd" && pid > 0 {
+							var tok int
+							_ = tx.QueryRow(r.Context(), `SELECT COALESCE(MAX(token_number),0)+1 FROM opd_visits WHERE tenant_id = $1::uuid AND visit_date = CURRENT_DATE`, id.TenantID).Scan(&tok)
+							_, _ = tx.Exec(r.Context(), `INSERT INTO opd_visits (tenant_id, patient_id, doctor_username, token_number, channel) VALUES ($1::uuid, $2, $3, $4, 'WalkIn')`, id.TenantID, pid, id.Username, tok)
+						}
+					}
+				}
 			}
+		} else {
+			skipped++
+		}
 		}
 		return nil
 	})

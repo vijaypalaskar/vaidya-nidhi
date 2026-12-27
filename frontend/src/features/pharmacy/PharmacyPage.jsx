@@ -7,7 +7,39 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
   const [tab, setTab] = useState("stock");
   const [addOpen, setAddOpen] = useState(false);
   const [narcOpen, setNarcOpen] = useState(false);
+  const [posOpen, setPosOpen] = useState(false);
+  const [posForm, setPosForm] = useState({ drug_name: "", quantity: 1, patient_name: "" });
   const [form, setForm] = useState({ sku: "", drug_name: "", generic_name: "", batch_number: "", expiry_date: "2027-12-31", quantity: 100, reorder_level: 25, mrp_inr: 120, schedule_class: "H", supplier_name: "" });
+
+  async function dispensePOS(e) {
+    e.preventDefault();
+    try {
+      const r = await request("/api/pharmacy/dispense", {
+        method: "POST",
+        body: JSON.stringify({ ...posForm, quantity: Number(posForm.quantity) }),
+      });
+      notify(`Dispensed ${r.quantity}x from batch ${r.batch_number} · ₹${r.total_inr}`);
+      setPosOpen(false);
+      setPosForm({ drug_name: "", quantity: 1, patient_name: "" });
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function issueIndent(id) {
+    try {
+      await request(`/api/pharmacy/indents/${id}/issue`, { method: "POST" });
+      notify("Ward indent issued");
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function updatePO(id, status) {
+    try {
+      await request(`/api/pharmacy/purchase-orders/${id}/status`, { method: "POST", body: JSON.stringify({ status }) });
+      notify(`PO marked ${status}`);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
   const [nForm, setNForm] = useState({ drug_name: "Fentanyl 50mcg Inj", prescribing_doctor: "dr.deshmukh", quantity_dispensed: 1, notes: "OT anesthesia use" });
 
   async function saveBatch(e) {
@@ -56,6 +88,7 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
                 notify={notify}
               />
               <CsvExportButton href="/api/pharmacy/batches/export.csv" label="Export CSV" />
+              <button className="btn" onClick={() => setPosOpen(true)}>🧾 FIFO Dispense POS</button>
               <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Batch</button>
             </>
           )}
@@ -82,8 +115,8 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
       )}
 
       {tab === "indents" && (
-        <table><thead><tr><th>Ward</th><th>Requested By</th><th>Status</th><th>Created</th></tr></thead>
-        <tbody>{indents.map((i) => <tr key={i.id}><td>{i.ward_name}</td><td>{i.requested_by}</td><td><StatusBadge status={i.status} /></td><td>{String(i.created_at).slice(0, 10)}</td></tr>)}</tbody></table>
+        <table><thead><tr><th>Ward</th><th>Requested By</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+        <tbody>{indents.map((i) => <tr key={i.id}><td>{i.ward_name}</td><td>{i.requested_by}</td><td><StatusBadge status={i.status} /></td><td>{String(i.created_at).slice(0, 10)}</td><td>{i.status === "Requested" && <button className="btn btn-primary" onClick={() => issueIndent(i.id)}>Issue</button>}</td></tr>)}</tbody></table>
       )}
 
       {tab === "narcotics" && (
@@ -92,8 +125,8 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
       )}
 
       {tab === "pos" && (
-        <table><thead><tr><th>PO #</th><th>Vendor</th><th>Total</th><th>Status</th></tr></thead>
-        <tbody>{pos.map((p) => <tr key={p.id}><td>{p.po_number}</td><td>{p.vendor_name}</td><td>₹{p.total_inr}</td><td><StatusBadge status={p.status} /></td></tr>)}</tbody></table>
+        <table><thead><tr><th>PO #</th><th>Vendor</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{pos.map((p) => <tr key={p.id}><td>{p.po_number}</td><td>{p.vendor_name}</td><td>₹{p.total_inr}</td><td><StatusBadge status={p.status} /></td><td><div className="row">{p.status === "Draft" && <button className="btn" onClick={() => updatePO(p.id, "Approved")}>Approve</button>}{p.status === "Approved" && <button className="btn btn-primary" onClick={() => updatePO(p.id, "Received")}>Receive GRN</button>}</div></td></tr>)}</tbody></table>
       )}
 
       <Modal open={addOpen} title="Add Pharmacy Batch (FIFO)" onClose={() => setAddOpen(false)}>
@@ -120,6 +153,17 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
           <Field label="Qty Dispensed"><input className="input" type="number" value={nForm.quantity_dispensed} onChange={(e) => setNForm({ ...nForm, quantity_dispensed: e.target.value })} /></Field>
           <Field label="Clinical Notes"><input className="input" value={nForm.notes} onChange={(e) => setNForm({ ...nForm, notes: e.target.value })} /></Field>
           <button className="btn btn-danger" type="submit">Sign & Record Dispense</button>
+        </form>
+      </Modal>
+
+      <Modal open={posOpen} title="FIFO Pharmacy Dispense POS" onClose={() => setPosOpen(false)}>
+        <form onSubmit={dispensePOS} className="grid" style={{ gap: 10 }}>
+          <Field label="Drug Name (auto-picks oldest expiry batch)"><input className="input" required value={posForm.drug_name} onChange={(e) => setPosForm({ ...posForm, drug_name: e.target.value })} placeholder="Paracetamol" /></Field>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Quantity"><input className="input" type="number" min="1" required value={posForm.quantity} onChange={(e) => setPosForm({ ...posForm, quantity: e.target.value })} /></Field>
+            <Field label="Patient Name"><input className="input" value={posForm.patient_name} onChange={(e) => setPosForm({ ...posForm, patient_name: e.target.value })} placeholder="Walk-in / OPD" /></Field>
+          </div>
+          <button className="btn btn-primary" type="submit">Deduct Oldest Batch & Bill</button>
         </form>
       </Modal>
     </div>

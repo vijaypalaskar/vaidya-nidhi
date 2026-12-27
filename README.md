@@ -2,7 +2,7 @@
 
 A Dockerized, offline-first, multi-tenant healthcare SaaS platform modeled on the architecture and engineering conventions of [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva) — ready for development and live hospital demos in **Chhatrapati Sambhajinagar** (seeded with **Endoworld Hospital** and **Khandagle Hospital & Maternity**).
 
-> **Current live baseline:** **35 PostgreSQL tables** (`v1`–`v6`, **33 RLS tenant-scoped tables**) · **29 Go files** · **31 React/CSS/JS files** (57 Vite modules) · **10 Flutter Dart files** (3 flavors) · **14/14 smoke checks PASS** · **`database: ok`, `redis: ok`, `orthanc: true`, `fcm: true`**.
+> **Current live baseline (Phase 2):** **44 PostgreSQL tables** (`v1`–`v9`, **42 RLS tenant-scoped tables**, **non-superuser `vaidya_app` runtime role with `strict_rls: true`**) · **30 Palash-aligned hospital roles** · **React 19 code-split PWA (`React.lazy()`) + `Ctrl+K` Command Palette + SSE live stream** · **3 Flutter mobile flavors** (FCM, live QR scanner, voice notes, remote lab approvals, auto-sync offline queue) · **6/6 Go test packages PASS** · **14/14 smoke checks PASS**.
 
 For full architecture diagrams, RLS schema tables, RBAC matrix, API contracts, hybrid AI BYOK strategy, specialty pack specs, and remaining production-hardening items, see the master engineering reference: **[developer_technical_documentation_vaidya_nidhi.md](developer_technical_documentation_vaidya_nidhi.md)**.
 
@@ -11,11 +11,11 @@ For full architecture diagrams, RLS schema tables, RBAC matrix, API contracts, h
 | Layer | Technology |
 |---|---|
 | **Backend API** | Go `1.26` stdlib `net/http` modular monolith (`pgx/v5`, `bcrypt`, zero-dep RESP2 Redis client, pure-Go PDF 1.4, OpenAPI 3.0; deployed on `gcr.io/distroless/static-debian12:nonroot`) |
-| **Database** | PostgreSQL `17-alpine` with **Row-Level Security (`app.tenant_id`)** across 33 tenant-scoped tables (migrations `v1`–`v6`, 35 total tables) |
+| **Database** | PostgreSQL `17-alpine` with **true non-superuser Row-Level Security (`vaidya_app`, `NOBYPASSRLS`, `NULLIF`-safe `app.tenant_id` policies)** across 42 tenant-scoped tables (migrations `v1`–`v9`, 44 total tables) |
 | **Real-Time / Queues** | Redis `7-alpine` (atomic OPD token counters, pub/sub queue events) |
 | **RIS-PACS / DICOM** | Orthanc DICOMWeb + OHIF viewer (`orthancteam/orthanc:latest`) |
 | **Document Storage** | Private `/app/uploads` vault (`server/files/handler.go`) — max 10 MB PDF/JPEG/PNG with magic-byte sniffing & RLS metadata |
-| **Web Portal (PWA)** | React `19.2` + Vite `7.2`, Light/Dark theme, `en`/`mr`/`hi` i18n, **Offline-First IndexedDB delta sync**, 14 tabs (incl. 10 deep specialty workspaces), 2-line website booking widget |
+| **Web Portal (PWA)** | React `19.2` + Vite `7.2` (`React.lazy()` code splitting), Light/Dark theme, `en`/`mr`/`hi` i18n, **Offline-First IndexedDB delta sync**, **`Ctrl+K` Command Palette**, **SSE live stream**, 16 tabs (incl. Hospital Ops, 30-Role Matrix, 10 deep specialty workspaces), 2-line booking & report portal widgets |
 | **Mobile Apps (3 Flavors)** | Single Flutter project (`mobile/vaidya_nidhi_app/`) with 3 entrypoints: `main_consumer.dart`, `main_doctor.dart`, `main_field_ops.dart` |
 | **Integrations** | **FCM HTTP v1** (live), **Razorpay Route** (split settlements + HMAC-SHA256 webhooks), **WhatsApp Cloud API Bot** (outbound sender + webhook parser), **Gemini / OpenAI** hybrid AI (encrypted per-tenant `provider_settings` + `ai_usage_logs` quota meter & Test Connection), Tally Prime XML & Zoho Books CSV |
 
@@ -61,10 +61,10 @@ Get-Content .\setup.sql | docker compose exec -T db psql -U vaidya -d vaidyanidh
 | Phlebotomist | `endoworld` | `phleb.ewh` |
 | Patient | `endoworld` | `patient.demo` |
 
-## Web Portal Modules (14 Tabs)
-- **Core Hospital:** Overview, **OPD & Smart Queue** (1-screen reg, instant UHID, ABHA input, Waiting-Room TV Queue Mode), **Doctor 3-Col EMR** (MR/HI/EN AI voice notes → SOAP, keyboard e-Rx builder, live Rx PDF), **IPD & Bed Map** (floor/bed status tiles, Admit/Discharge modals, AI discharge summary + Housekeeping FCM alert), **OT, ICU & LIS/PACS** (OT/CSSD, ICU ventilator logs, diagnostics + Orthanc viewer), **Pharmacy & Store** (FIFO batches, Ward Indents, Schedule X Narcotics register, POs).
-- **Finance & Operations:** **Billing, TPA & Tally** (invoices, manual Cash/UPI/Card receipts, **Razorpay Route** checkout, immutable double-entry ledger, doctor payouts, live invoice PDF, Tally XML & Zoho CSV), **Canteen & Diet POS** (IPD diet sheet, Visitor POS, staff coupons, QR delivery confirm), **Outsourced Vendors** (Security/Housekeeping/Canteen/Laundry/BMW contracts + shift shortfall penalty calc), **NABH & ABDM** (M1–M3, NHCX, PCPNDT Form F, MTP, AMC).
-- **Platform, Vault & Integrations:** **Documents Vault** (`/app/uploads`, 10 MB PDF/JPG/PNG magic-byte verified), **Integrations & AI** (AES-256-GCM encrypted per-tenant `provider_settings`, hybrid Platform vs. BYOK Gemini/OpenAI, **`ai_usage_logs` quota meter**, **⚡ Test Connection** button), **10 Specialty Packs**, and **SaaS Control Plane** (SuperAdmin onboarding & Palash/Legacy SQL migrator queue).
+## Web Portal Modules (16 Tabs)
+- **Core Hospital:** Overview, **OPD & Smart Queue** (1-screen reg, instant UHID, ABHA input, Waiting-Room TV Queue Mode), **Doctor 3-Col EMR** (MR/HI/EN AI voice notes → SOAP, Patient Past-Visit Timeline, keyboard e-Rx builder, live Rx PDF), **IPD & Bed Map** (floor/bed status tiles, **Admit & 5-Dept Discharge Checklists locking Gate-Pass**, **Nursing Vitals / Fluid I/O / MAR**, AI discharge summary + Housekeeping FCM alert), **OT, ICU & LIS/PACS** (OT/CSSD, interactive **WHO Surgical Safety Checklist**, ICU ventilator logs, diagnostics + Orthanc viewer), **Pharmacy & Store** (FIFO batches, **FIFO Dispense POS**, Ward Indent issue, Schedule X Narcotics register, PO Approve/Receive GRN).
+- **Finance, Governance & Operations:** **Billing, TPA & Tally** (invoices, manual Cash/UPI/Card receipts, **Razorpay Route** checkout & webhook reconciliation, immutable double-entry ledger, doctor payouts, live invoice PDF, Tally XML & Zoho CSV), **Canteen & Diet POS** (IPD diet sheet, Visitor POS, staff coupons, QR delivery confirm), **Assets, Helpdesk & Ops** (Biomedical Assets & AMC, Helpdesk/Patient Grievance Tickets, Circulars & Notices, Alert Channel Policies, Petty Cash Expense Vouchers w/ dual approval, Automated Reminders Queue), **Outsourced Vendors** (Security/Housekeeping/Canteen/Laundry/BMW contracts + shift shortfall penalty calc), **NABH & ABDM** (M1–M3, NHCX, PCPNDT Form F, MTP, AMC).
+- **Platform, Vault & Integrations:** **Documents Vault** (`/app/uploads`, 10 MB PDF/JPG/PNG magic-byte verified), **Roles & Users** (**30 Palash-aligned roles** + customizable **Role Permissions Matrix** + server-side privilege-escalation guard), **Integrations & AI** (AES-256-GCM encrypted per-tenant `provider_settings`, hybrid Platform vs. BYOK Gemini/OpenAI, **`ai_usage_logs` quota meter**, **⚡ Test Connection** button), **10 Specialty Packs**, and **SaaS Control Plane** (SuperAdmin onboarding w/ **Pharmacy/Lab Partner Mode** `tenant_type` + `drug_license_no`, Palash/Legacy SQL migrator queue).
 
 ## 10 Deep Specialty Packs
 Every vertical toggles per tenant and ships an interactive workspace saving to `/api/specialties/{pack}/records`:
@@ -95,13 +95,18 @@ flutter run -t lib/main_doctor.dart --dart-define=API_BASE_URL=http://10.0.2.2:8
 flutter run -t lib/main_field_ops.dart --dart-define=API_BASE_URL=http://10.0.2.2:8091
 ```
 
-## 2-Line Embeddable Website Widget
+## 2-Line Embeddable Website Widgets
 
 Add to any hospital website (e.g. `https://endoworldhospital.com`):
 
 ```html
+<!-- OPD Booking Widget -->
 <script src="http://localhost:8090/widgets/vaidya-widget.js" data-hospital="endoworld" data-api="http://localhost:8091"></script>
 <button data-vaidya-book>Book OPD Appointment</button>
+
+<!-- Patient Report Portal Widget -->
+<script src="http://localhost:8090/widgets/vaidya-report-widget.js" data-hospital="endoworld"></script>
+<button data-vaidya-reports>Patient Report Portal</button>
 ```
 
 ## Verification

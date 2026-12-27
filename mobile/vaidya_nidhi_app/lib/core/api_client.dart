@@ -92,6 +92,21 @@ class ApiClient {
     return res.body.isEmpty ? {} : jsonDecode(res.body);
   }
 
+  Future<dynamic> patch(String path, Map<String, dynamic> body, {required String token}) async {
+    final res = await _client.patch(
+      Uri.parse('$baseUrl$path'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(body),
+    );
+    if (res.statusCode >= 300) {
+      throw Exception('PATCH $path failed (${res.statusCode})');
+    }
+    return res.body.isEmpty ? {} : jsonDecode(res.body);
+  }
+
   Future<void> clear() async {
     await _storage.delete(key: 'vn_token');
     await _storage.delete(key: 'vn_refresh');

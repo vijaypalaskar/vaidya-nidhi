@@ -22,14 +22,17 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h := &handler{App: app}
 	mux.HandleFunc("GET /api/pharmacy/batches", h.listBatches)
 	mux.HandleFunc("POST /api/pharmacy/batches", h.createBatch)
+	mux.HandleFunc("POST /api/pharmacy/dispense", h.dispenseFIFO)
 	mux.HandleFunc("GET /api/pharmacy/batches/export.csv", h.exportBatchesCSV)
 	mux.HandleFunc("POST /api/pharmacy/batches/import", h.importBatchesCSV)
 	mux.HandleFunc("GET /api/pharmacy/indents", h.listIndents)
 	mux.HandleFunc("POST /api/pharmacy/indents", h.createIndent)
+	mux.HandleFunc("POST /api/pharmacy/indents/{id}/issue", h.issueIndent)
 	mux.HandleFunc("GET /api/pharmacy/narcotics", h.listNarcotics)
 	mux.HandleFunc("POST /api/pharmacy/narcotics", h.recordNarcotic)
 	mux.HandleFunc("GET /api/pharmacy/purchase-orders", h.listPOs)
 	mux.HandleFunc("POST /api/pharmacy/purchase-orders", h.createPO)
+	mux.HandleFunc("POST /api/pharmacy/purchase-orders/{id}/status", h.updatePOStatus)
 }
 
 func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
@@ -320,4 +323,82 @@ func (h *handler) importBatchesCSV(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped})
+}
+
+func (h *handler) dispenseFIFO(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	var in struct {
+		DrugName    string `json:"drug_name"`
+		Quantity    int    `json:"quantity"`
+		PatientName string `json:"patient_name"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	if in.Quantity <= 0 || in.DrugName == "" {
+		platform.WriteError(w, http.StatusBadRequest, "drug_name and positive quantity required")
+		return
+	}
+	var batchID, mrp int64
+	var batchNo, sched string
+	err := platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `
+			SELECT id, batch_number, mrp_paise, schedule_class
+			FROM pharmacy_batches
+			WHERE tenant_id = $1::uuid AND LOWER(drug_name) LIKE '%' || LOWER($2) || '%' AND quantity >= $3
+			ORDER BY expiry_date ASC LIMIT 1
+		`, id.TenantID, in.DrugName, in.Quantity).Scan(&batchID, &batchNo, &mrp, &sched); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE pharmacy_batches SET quantity = quantity - $2 WHERE id = $1`, batchID, in.Quantity); err != nil {
+			return err
+		}
+		if sched == "X_Narcotic" || sched == "H1" {
+			_, _ = tx.Exec(r.Context(), `
+				INSERT INTO narcotics_register (tenant_id, batch_id, drug_name, prescribing_doctor, quantity_dispensed, dispensed_by, notes)
+				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+			`, id.TenantID, batchID, in.DrugName, id.Username, in.Quantity, id.Username, "FIFO POS dispense for "+in.PatientName)
+		}
+		return nil
+	})
+	if err != nil {
+		platform.WriteError(w, http.StatusConflict, "insufficient FIFO stock for "+in.DrugName)
+		return
+	}
+	totalINR := float64(mrp*int64(in.Quantity)) / 100.0
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"batch_id": batchID, "batch_number": batchNo, "schedule_class": sched, "quantity": in.Quantity, "total_inr": totalINR})
+}
+
+func (h *handler) issueIndent(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	iid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid indent id")
+		return
+	}
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `UPDATE pharmacy_indents SET status = 'Issued', issued_by = $3 WHERE tenant_id = $1::uuid AND id = $2`, id.TenantID, iid, id.Username)
+		return err
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": iid, "status": "Issued"})
+}
+
+func (h *handler) updatePOStatus(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	pid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid po id")
+		return
+	}
+	var in struct {
+		Status string `json:"status"` // Approved | Received | Cancelled
+	}
+	if !platform.DecodeJSON(w, r, 4<<10, &in) {
+		return
+	}
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `UPDATE purchase_orders SET status = $3 WHERE tenant_id = $1::uuid AND id = $2`, id.TenantID, pid, in.Status)
+		return err
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": pid, "status": in.Status})
 }

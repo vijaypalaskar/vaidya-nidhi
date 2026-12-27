@@ -23,6 +23,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("POST /api/tenants/migrate-legacy", h.migrateLegacy)
 	mux.HandleFunc("GET /api/public/hospitals/{slug}", h.publicHospital)
 	mux.HandleFunc("POST /api/public/hospitals/{slug}/book", h.publicBookOPD)
+	mux.HandleFunc("POST /api/public/hospitals/{slug}/report-lookup", h.publicReportLookup)
 }
 
 func (h *handler) currentTenant(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +97,8 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 		RazorpayAccountID string   `json:"razorpay_account_id"`
 		ReceiptPrefix     string   `json:"receipt_prefix"`
 		Plan              string   `json:"plan"`
+		TenantType        string   `json:"tenant_type"`
+		DrugLicenseNo     string   `json:"drug_license_no"`
 		Specialties       []string `json:"specialties"`
 	}
 	if !platform.DecodeJSON(w, r, 32<<10, &in) {
@@ -121,12 +124,15 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 	if in.Plan == "" {
 		in.Plan = "Pro"
 	}
+	if in.TenantType == "" {
+		in.TenantType = "hospital"
+	}
 	var tid string
 	err := h.Pool.QueryRow(r.Context(), `
-		INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, abdm_hip_id, razorpay_account_id, receipt_prefix, plan)
-		VALUES ($1, $2, NULLIF($3,''), $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, abdm_hip_id, razorpay_account_id, receipt_prefix, plan, tenant_type, drug_license_no)
+		VALUES ($1, $2, NULLIF($3,''), $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id::text
-	`, slug, strings.TrimSpace(in.Name), strings.TrimSpace(in.CustomDomain), in.City, in.ThemePrimary, in.ThemeAccent, in.ABDMHipID, in.RazorpayAccountID, in.ReceiptPrefix, in.Plan).Scan(&tid)
+	`, slug, strings.TrimSpace(in.Name), strings.TrimSpace(in.CustomDomain), in.City, in.ThemePrimary, in.ThemeAccent, in.ABDMHipID, in.RazorpayAccountID, in.ReceiptPrefix, in.Plan, in.TenantType, in.DrugLicenseNo).Scan(&tid)
 	if err != nil {
 		platform.WriteError(w, http.StatusConflict, "tenant slug or custom domain already exists")
 		return
@@ -275,4 +281,43 @@ func (h *handler) publicBookOPD(w http.ResponseWriter, r *http.Request) {
 		"visit_id": visitID, "uhid": uhid, "token_number": token, "doctor_username": in.DoctorUsername,
 		"message": "Appointment confirmed! Live token alerts enabled.",
 	})
+}
+
+func (h *handler) publicReportLookup(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	var in struct {
+		UHID  string `json:"uhid"`
+		Phone string `json:"phone"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	var tid string
+	if err := h.Pool.QueryRow(r.Context(), `SELECT id::text FROM tenants WHERE LOWER(slug) = LOWER($1)`, slug).Scan(&tid); err != nil {
+		platform.WriteError(w, http.StatusNotFound, "hospital not found")
+		return
+	}
+	items := make([]map[string]any, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, tid, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT d.id, d.order_kind, d.test_name, d.status, d.created_at
+			FROM diagnostic_orders d JOIN patients p ON p.id = d.patient_id
+			WHERE d.tenant_id = $1::uuid AND LOWER(p.uhid) = LOWER($2) AND p.phone = $3
+			ORDER BY d.created_at DESC LIMIT 20
+		`, tid, strings.TrimSpace(in.UHID), strings.TrimSpace(in.Phone))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var did int64
+			var k, tn, st string
+			var ca time.Time
+			if rows.Scan(&did, &k, &tn, &st, &ca) == nil {
+				items = append(items, map[string]any{"id": did, "kind": k, "test_name": tn, "status": st, "date": ca})
+			}
+		}
+		return nil
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"uhid": in.UHID, "reports": items})
 }

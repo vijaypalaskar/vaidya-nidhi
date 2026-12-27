@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
+import 'core/fcm_service.dart';
 import 'core/shared_login.dart';
+import 'core/voice_service.dart';
 
 void main() => runApp(const DoctorCompanionApp());
 
@@ -55,7 +57,11 @@ class _DoctorHome extends StatefulWidget {
 }
 
 class _DoctorHomeState extends State<_DoctorHome> {
+  final _voice = VoiceNoteService();
+  bool _listening = false;
+  String _voiceLocale = 'mr_IN';
   Map<String, dynamic> _summary = {};
+  List<dynamic> _pendingLabs = [];
   final _noteCtrl = TextEditingController();
   String _soap = '';
 
@@ -63,12 +69,42 @@ class _DoctorHomeState extends State<_DoctorHome> {
   void initState() {
     super.initState();
     _load();
+    FcmService.initAndRegister(api: widget.api, token: widget.session.token, appFlavor: 'doctor');
   }
 
   Future<void> _load() async {
     try {
       final data = await widget.api.get('/api/mobile/doctor/summary', token: widget.session.token);
       if (mounted) setState(() => _summary = Map<String, dynamic>.from(data as Map));
+    } catch (_) {}
+    try {
+      final labs = await widget.api.get('/api/clinical/diagnostics', token: widget.session.token) as List<dynamic>;
+      if (mounted) {
+        setState(() => _pendingLabs = labs.where((l) => l['status'] != 'Approved').take(5).toList());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      await _voice.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    setState(() => _listening = true);
+    await _voice.listen(
+      localeId: _voiceLocale,
+      onResult: (text) {
+        if (mounted) _noteCtrl.text = text;
+      },
+    );
+  }
+
+  Future<void> _approveLab(dynamic id) async {
+    try {
+      await widget.api.patch('/api/clinical/diagnostics/$id', {'status': 'Approved'}, token: widget.session.token);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lab report remotely approved')));
+      _load();
     } catch (_) {}
   }
 
@@ -131,16 +167,59 @@ class _DoctorHomeState extends State<_DoctorHome> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('IPD Ward Round Voice Note (MR / HI / EN)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(child: Text('IPD Ward Round Voice Note (MR / HI / EN)', style: TextStyle(fontWeight: FontWeight.bold))),
+                        DropdownButton<String>(
+                          value: _voiceLocale,
+                          items: const [
+                            DropdownMenuItem(value: 'mr_IN', child: Text('MR')),
+                            DropdownMenuItem(value: 'hi_IN', child: Text('HI')),
+                            DropdownMenuItem(value: 'en_IN', child: Text('EN')),
+                          ],
+                          onChanged: (v) => setState(() => _voiceLocale = v ?? 'mr_IN'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     TextField(controller: _noteCtrl, maxLines: 3, decoration: const InputDecoration(hintText: 'Dictate or type ward round note...', border: OutlineInputBorder())),
                     const SizedBox(height: 8),
-                    FilledButton.icon(onPressed: _generateSOAP, icon: const Icon(Icons.auto_awesome), label: const Text('Structure SOAP via AI')),
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _toggleMic,
+                          icon: Icon(_listening ? Icons.stop_circle : Icons.mic),
+                          label: Text(_listening ? 'Stop' : 'Dictate'),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(onPressed: _generateSOAP, icon: const Icon(Icons.auto_awesome), label: const Text('Structure SOAP via AI')),
+                        ),
+                      ],
+                    ),
                     if (_soap.isNotEmpty) ...[const SizedBox(height: 8), Text(_soap, style: const TextStyle(fontSize: 12))],
                   ],
                 ),
               ),
             ),
+            if (_pendingLabs.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Remote Lab / Radiology Approvals', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              for (final lab in _pendingLabs)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.biotech, color: AppTheme.teal),
+                    title: Text('${lab['test_name']} (${lab['order_kind']})'),
+                    subtitle: Text('${lab['patient_name']} · ${lab['status']}'),
+                    trailing: FilledButton(
+                      onPressed: () => _approveLab(lab['id']),
+                      child: const Text('Approve'),
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

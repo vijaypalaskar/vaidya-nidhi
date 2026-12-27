@@ -3,7 +3,7 @@ import { request } from "../../lib/api.js";
 import { Field, StatusBadge } from "../../components/ui.jsx";
 
 export function SuperAdminPage({ tenants, onRefresh, notify }) {
-  const [form, setForm] = useState({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro" });
+  const [form, setForm] = useState({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro", tenant_type: "hospital", drug_license_no: "" });
   const [mig, setMig] = useState({ source_system: "Palash", tenant_slug: "endoworld", dry_run: true });
 
   async function onboard(e) {
@@ -11,7 +11,7 @@ export function SuperAdminPage({ tenants, onRefresh, notify }) {
     try {
       await request("/api/tenants", { method: "POST", body: JSON.stringify(form) });
       notify(`Tenant ${form.name} onboarded!`);
-      setForm({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro" });
+      setForm({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro", tenant_type: "hospital", drug_license_no: "" });
       onRefresh();
     } catch (err) { notify(err.message); }
   }
@@ -35,6 +35,18 @@ export function SuperAdminPage({ tenants, onRefresh, notify }) {
           <div className="grid grid-2" style={{ gap: 10 }}>
             <Field label="ABDM HIP_ID"><input className="input" placeholder="IN271000XXXX" value={form.abdm_hip_id} onChange={(e) => setForm({ ...form, abdm_hip_id: e.target.value })} /></Field>
             <Field label="Razorpay Route Account"><input className="input" placeholder="acc_..." value={form.razorpay_account_id} onChange={(e) => setForm({ ...form, razorpay_account_id: e.target.value })} /></Field>
+          </div>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Tenant Mode">
+              <select className="input" value={form.tenant_type} onChange={(e) => setForm({ ...form, tenant_type: e.target.value })}>
+                <option value="hospital">Hospital</option>
+                <option value="pharmacy_partner">Pharmacy Partner (External Medical Store)</option>
+                <option value="lab_partner">Lab Partner (Diagnostic Center)</option>
+              </select>
+            </Field>
+            <Field label="Drug License No (for Pharmacy Partner)">
+              <input className="input" placeholder="MH-CSN-20B-XXXXX" value={form.drug_license_no} onChange={(e) => setForm({ ...form, drug_license_no: e.target.value })} />
+            </Field>
           </div>
           <Field label="Plan"><select className="input" value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })}><option>Starter</option><option>Pro</option><option>Enterprise</option></select></Field>
           <button className="btn btn-primary" type="submit">Provision Tenant & RLS Scope</button>

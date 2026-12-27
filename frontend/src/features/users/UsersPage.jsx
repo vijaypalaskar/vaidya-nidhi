@@ -4,13 +4,21 @@ import { Field, KPI, Modal, StatusBadge } from "../../components/ui.jsx";
 import { CsvExportButton } from "../../components/CsvTools.jsx";
 
 const ALL_ROLES = [
-  "HospitalAdmin", "Doctor", "Nurse", "Reception", "Pharmacist",
-  "LabTech", "Radiologist", "Billing", "HR", "ReferringGP",
-  "Security", "Housekeeping", "CanteenStaff", "Phlebotomist",
-  "Patient", "Family", "SuperAdmin",
+  "SuperAdmin", "HospitalAdmin", "MedicalSuperintendent",
+  "Doctor", "AssistantDoctor", "Anesthetist", "Nurse", "NursingHead",
+  "Dietitian", "Physiotherapist", "Reception", "Pharmacist", "StoreManager",
+  "LabTech", "Radiologist", "Billing", "Cashier", "TPADesk", "Accountant",
+  "MRD", "BiomedicalEngineer", "HR", "ReferringGP",
+  "Security", "Housekeeping", "CanteenStaff", "Phlebotomist", "AmbulanceDriver",
+  "Patient", "Family",
 ];
 
+const PERM_KEYS = ["opd", "ipd", "ot_lis", "pharmacy", "billing", "hospitalops", "vendors", "compliance", "users", "reports_export"];
+
 export function UsersPage({ users, session, onRefresh, notify }) {
+  const [tab, setTab] = useState("users");
+  const [rolePerms, setRolePerms] = useState([]);
+  const [permLoaded, setPermLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -88,15 +96,71 @@ export function UsersPage({ users, session, onRefresh, notify }) {
   const activeCount = users.filter((u) => u.active).length;
   const distinctRoles = new Set(users.map((u) => u.role)).size;
 
+  async function loadPerms() {
+    try {
+      const data = await request("/api/roles/permissions");
+      setRolePerms(data);
+      setPermLoaded(true);
+    } catch (err) { notify(err.message); }
+  }
+
+  async function togglePerm(role, key, curPerms) {
+    const next = { ...curPerms, [key]: !curPerms[key] };
+    try {
+      await request(`/api/roles/permissions/${role}`, {
+        method: "PUT",
+        body: JSON.stringify({ permissions: next }),
+      });
+      notify(`Updated ${role} permission: ${key}`);
+      loadPerms();
+    } catch (err) { notify(err.message); }
+  }
+
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div className="grid grid-3">
         <KPI label="Total Accounts" value={users.length} sub="Current hospital tenant" />
         <KPI label="Active Users" value={activeCount} sub={`${users.length - activeCount} inactive`} />
-        <KPI label="Roles Assigned" value={`${distinctRoles} / 17`} sub="Role-based access active" />
+        <KPI label="Roles Assigned" value={`${distinctRoles} / 30`} sub="Palash-aligned RBAC active" />
       </div>
 
       <div className="card">
+        <div className="row mb-2" style={{ marginBottom: 12 }}>
+          <button className={`btn ${tab === "users" ? "btn-primary" : ""}`} onClick={() => setTab("users")}>Staff Accounts ({users.length})</button>
+          <button className={`btn ${tab === "matrix" ? "btn-primary" : ""}`} onClick={() => { setTab("matrix"); if (!permLoaded) loadPerms(); }}>Role Permissions Matrix (30 Roles)</button>
+        </div>
+
+        {tab === "matrix" && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  {PERM_KEYS.map((k) => <th key={k} style={{ fontSize: 11 }}>{k}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {ALL_ROLES.filter((r) => r !== "SuperAdmin").map((role) => {
+                  const row = rolePerms.find((p) => p.role === role);
+                  const cur = row ? (typeof row.permissions === "string" ? JSON.parse(row.permissions || "{}") : (row.permissions || {})) : {};
+                  return (
+                    <tr key={role}>
+                      <td><strong>{role}</strong></td>
+                      {PERM_KEYS.map((k) => (
+                        <td key={k}>
+                          <input type="checkbox" checked={Boolean(cur[k])} onChange={() => togglePerm(role, k, cur)} />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === "users" && (
+          <>
         <div className="between">
           <div className="row" style={{ flex: 1 }}>
             <input className="input" style={{ maxWidth: 260 }} placeholder="Search name, username, dept..." value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -135,6 +199,8 @@ export function UsersPage({ users, session, onRefresh, notify }) {
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
 
       <Modal open={createOpen} title="Create Staff / Portal User" onClose={() => setCreateOpen(false)}>

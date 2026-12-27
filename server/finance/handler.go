@@ -347,7 +347,52 @@ func (h *handler) razorpayWebhook(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusUnauthorized, "invalid webhook signature")
 		return
 	}
-	platform.WriteJSON(w, http.StatusOK, map[string]any{"received": true})
+	var evt struct {
+		Event   string `json:"event"`
+		Payload struct {
+			Payment struct {
+				Entity struct {
+					ID      string `json:"id"`
+					OrderID string `json:"order_id"`
+					Amount  int64  `json:"amount"`
+				} `json:"entity"`
+			} `json:"payment"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(body, &evt); err == nil && evt.Payload.Payment.Entity.OrderID != "" {
+		orderID := evt.Payload.Payment.Entity.OrderID
+		payID := evt.Payload.Payment.Entity.ID
+		amt := evt.Payload.Payment.Entity.Amount
+		switch evt.Event {
+		case "payment.captured":
+			var tenantID string
+			var invID int64
+			err := h.Pool.QueryRow(r.Context(), `
+				UPDATE razorpay_orders SET status = 'Paid', payment_id = $2, updated_at = NOW()
+				WHERE order_id = $1 AND status <> 'Paid'
+				RETURNING tenant_id::text, COALESCE(invoice_id, 0)
+			`, orderID, payID).Scan(&tenantID, &invID)
+			if err == nil && tenantID != "" && invID > 0 {
+				_ = platform.WithTenantTx(r.Context(), h.Pool, tenantID, func(tx pgx.Tx) error {
+					_, _ = tx.Exec(r.Context(), `
+						UPDATE invoices SET paid_paise = LEAST(total_paise, paid_paise + $3),
+						    status = CASE WHEN paid_paise + $3 >= total_paise THEN 'Paid' ELSE 'PartiallyPaid' END
+						WHERE tenant_id = $1::uuid AND id = $2
+					`, tenantID, invID, amt)
+					_, _ = tx.Exec(r.Context(), `
+						INSERT INTO ledger_entries (tenant_id, voucher_no, account_code, account_name, entry_type, amount_paise, reference_type, reference_id, narration, posted_by)
+						VALUES
+							($1::uuid, $2, '1010', 'Bank - Razorpay Route Webhook', 'DEBIT', $3, 'RAZORPAY_WH', $2, 'Webhook captured', 'razorpay-webhook'),
+							($1::uuid, $2, '1200', 'Accounts Receivable - Patients', 'CREDIT', $3, 'RAZORPAY_WH', $2, 'Webhook captured', 'razorpay-webhook')
+					`, tenantID, payID, amt)
+					return nil
+				})
+			}
+		case "payment.failed":
+			_, _ = h.Pool.Exec(r.Context(), `UPDATE razorpay_orders SET status = 'Failed', updated_at = NOW() WHERE order_id = $1 AND status = 'Created'`, orderID)
+		}
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"received": true, "event": evt.Event})
 }
 
 func (h *handler) doctorPayouts(w http.ResponseWriter, r *http.Request) {

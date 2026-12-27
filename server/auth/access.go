@@ -5,7 +5,21 @@ import (
 	"strings"
 )
 
-// CanAccess enforces strict per-role, per-path allow-lists across Web, Super-Admin, and 3 Mobile Apps.
+// CanAssignRole enforces server-side privilege-escalation prevention.
+func CanAssignRole(actorRole, targetRole string) bool {
+	if actorRole == "SuperAdmin" {
+		return targetRole != ""
+	}
+	if actorRole == "HospitalAdmin" {
+		return targetRole != "" && targetRole != "SuperAdmin"
+	}
+	if actorRole == "HR" {
+		return targetRole != "" && targetRole != "SuperAdmin" && targetRole != "HospitalAdmin" && targetRole != "MedicalSuperintendent"
+	}
+	return false
+}
+
+// CanAccess enforces strict per-role, per-path allow-lists across all 30 Palash-aligned roles.
 func CanAccess(role, method, path string) bool {
 	if role == "SuperAdmin" {
 		return true
@@ -16,10 +30,16 @@ func CanAccess(role, method, path string) bool {
 	if path == "/api/mobile/devices" && method == http.MethodPost {
 		return role != ""
 	}
+	if path == "/api/events/stream" && method == http.MethodGet {
+		return role != ""
+	}
+	if path == "/api/ops/notices" && method == http.MethodGet {
+		return role != ""
+	}
 	if strings.HasPrefix(path, "/api/tenants") {
 		return path == "/api/tenants/current" && method == http.MethodGet
 	}
-	if role == "HospitalAdmin" {
+	if role == "HospitalAdmin" || role == "MedicalSuperintendent" {
 		return true
 	}
 	// Mobile app routes
@@ -27,20 +47,26 @@ func CanAccess(role, method, path string) bool {
 		return role == "Patient" || role == "Family" || role == "Doctor"
 	}
 	if strings.HasPrefix(path, "/api/mobile/doctor/") {
-		return role == "Doctor"
+		return role == "Doctor" || role == "AssistantDoctor" || role == "Anesthetist"
 	}
 	if strings.HasPrefix(path, "/api/mobile/field/") {
-		return role == "Security" || role == "Housekeeping" || role == "CanteenStaff" || role == "Phlebotomist" || role == "Nurse"
+		return role == "Security" || role == "Housekeeping" || role == "CanteenStaff" ||
+			role == "Phlebotomist" || role == "Nurse" || role == "NursingHead" || role == "AmbulanceDriver"
 	}
-	// Staff web routes
 	switch role {
-	case "Doctor", "Nurse":
+	case "Doctor", "AssistantDoctor", "Anesthetist", "Nurse", "NursingHead", "Physiotherapist":
 		return strings.HasPrefix(path, "/api/clinical/") ||
 			strings.HasPrefix(path, "/api/specialties/") ||
 			strings.HasPrefix(path, "/api/ai/") ||
 			strings.HasPrefix(path, "/api/files/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
 			strings.HasPrefix(path, "/api/pharmacy/indents") ||
+			strings.HasPrefix(path, "/api/ops/helpdesk") ||
+			strings.HasPrefix(path, "/api/ops/notices") ||
+			(path == "/api/dashboard" && method == http.MethodGet)
+	case "Dietitian":
+		return strings.HasPrefix(path, "/api/ops/canteen") ||
+			strings.HasPrefix(path, "/api/clinical/admissions") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "Reception":
 		return strings.HasPrefix(path, "/api/clinical/patients") ||
@@ -49,11 +75,13 @@ func CanAccess(role, method, path string) bool {
 			strings.HasPrefix(path, "/api/clinical/beds") ||
 			strings.HasPrefix(path, "/api/clinical/admissions") ||
 			strings.HasPrefix(path, "/api/finance/invoices") ||
+			strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
-	case "Pharmacist":
+	case "Pharmacist", "StoreManager":
 		return strings.HasPrefix(path, "/api/pharmacy/") ||
+			strings.HasPrefix(path, "/api/ops/vouchers") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "LabTech", "Radiologist":
@@ -63,21 +91,36 @@ func CanAccess(role, method, path string) bool {
 			strings.HasPrefix(path, "/api/files/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
-	case "Billing":
+	case "Billing", "Cashier", "TPADesk", "Accountant":
 		return strings.HasPrefix(path, "/api/finance/") ||
+			strings.HasPrefix(path, "/api/ops/vouchers") ||
+			strings.HasPrefix(path, "/api/clinical/admissions") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
+			(path == "/api/dashboard" && method == http.MethodGet)
+	case "MRD":
+		return strings.HasPrefix(path, "/api/clinical/patients") ||
+			strings.HasPrefix(path, "/api/clinical/admissions") ||
+			strings.HasPrefix(path, "/api/ops/compliance") ||
+			strings.HasPrefix(path, "/api/files/") ||
+			strings.HasPrefix(path, "/api/pdf/") ||
+			(path == "/api/dashboard" && method == http.MethodGet)
+	case "BiomedicalEngineer":
+		return strings.HasPrefix(path, "/api/ops/assets") ||
+			strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "HR":
 		return strings.HasPrefix(path, "/api/ops/contracts") ||
 			strings.HasPrefix(path, "/api/ops/compliance") ||
+			strings.HasPrefix(path, "/api/ops/notices") ||
 			strings.HasPrefix(path, "/api/users") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "ReferringGP":
 		return (path == "/api/clinical/patients" && method == http.MethodGet) ||
 			(path == "/api/clinical/opd" && (method == http.MethodGet || method == http.MethodPost))
-	case "Security", "Housekeeping", "CanteenStaff", "Phlebotomist":
+	case "Security", "Housekeeping", "CanteenStaff", "Phlebotomist", "AmbulanceDriver":
 		return strings.HasPrefix(path, "/api/ops/canteen") ||
+			strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			strings.HasPrefix(path, "/api/mobile/field/")
 	case "Patient", "Family":
 		return strings.HasPrefix(path, "/api/mobile/consumer/") ||

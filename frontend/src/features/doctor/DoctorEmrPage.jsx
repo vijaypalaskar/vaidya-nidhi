@@ -9,6 +9,17 @@ export function DoctorEmrPage({ opd, onRefresh, notify }) {
   const [transcript, setTranscript] = useState("रुग्णाला ३ दिवसांपासून ताप आणि खोकला आहे. बीपी १२०/८०, SpO2 98%.");
   const [soapResult, setSoapResult] = useState("");
   const [dischargeDraft, setDischargeDraft] = useState("");
+  const [timeline, setTimeline] = useState([]);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
+  async function loadTimeline() {
+    if (!activeVisit?.patient_id) return notify("Select a patient first");
+    try {
+      const items = await request(`/api/clinical/patients/${activeVisit.patient_id}/timeline`);
+      setTimeline(items);
+      setTimelineOpen(true);
+    } catch (err) { notify(err.message); }
+  }
   const [rxList, setRxList] = useState([
     { drug: "Tab Paracetamol 650mg", dose: "1-0-1", days: "3 days", timing: "After food" },
   ]);
@@ -129,7 +140,25 @@ export function DoctorEmrPage({ opd, onRefresh, notify }) {
           <button className="btn" type="button" onClick={startDictation}>🎙️ Dictate</button>
           <button className="btn btn-primary" type="button" onClick={generateSOAP}>✨ AI SOAP Note</button>
           <button className="btn" type="button" onClick={generateDischarge}>📝 1-Click Discharge</button>
+          <button className="btn" type="button" onClick={loadTimeline}>🕒 Patient Timeline</button>
         </div>
+        {timelineOpen && (
+          <div className="card mt-2" style={{ padding: 10, background: "var(--surface-subtle)", maxHeight: 190, overflowY: "auto" }}>
+            <div className="between">
+              <strong style={{ fontSize: 12.5 }}>Past History Timeline ({timeline.length})</strong>
+              <button className="btn" style={{ padding: "2px 6px", fontSize: 11 }} type="button" onClick={() => setTimelineOpen(false)}>Close</button>
+            </div>
+            <div className="grid mt-1" style={{ gap: 6 }}>
+              {timeline.map((ev, i) => (
+                <div key={i} style={{ fontSize: 12, padding: "4px 6px", borderLeft: "3px solid var(--brand)" }}>
+                  <span className="badge badge-brand" style={{ marginRight: 6 }}>{ev.kind}</span>
+                  <strong>{ev.title}</strong> · <span className="muted">{ev.status}</span>
+                </div>
+              ))}
+              {timeline.length === 0 && <div className="muted" style={{ fontSize: 12 }}>No prior visits found.</div>}
+            </div>
+          </div>
+        )}
         {soapResult && <pre className="card mt-2" style={{ whiteSpace: "pre-wrap", fontSize: 12, background: "var(--surface-subtle)" }}>{soapResult}</pre>}
         {dischargeDraft && <pre className="card mt-2" style={{ whiteSpace: "pre-wrap", fontSize: 12, background: "var(--surface-subtle)" }}>{dischargeDraft}</pre>}
       </div>

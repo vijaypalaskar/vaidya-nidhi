@@ -7,8 +7,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
+	"math/big"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -315,14 +318,24 @@ func (s *Service) requestOTP(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusNotFound, "hospital tenant not found")
 		return
 	}
-	code := "123456" // Dev-safe static OTP when SMS provider is not configured.
+	code := "123456"
+	devMsg := " (use 123456 in dev mode)"
+	if strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+		n, err := rand.Int(rand.Reader, big.NewInt(900000))
+		if err != nil {
+			platform.WriteError(w, http.StatusInternalServerError, "could not generate OTP")
+			return
+		}
+		code = fmt.Sprintf("%06d", n.Int64()+100000)
+		devMsg = ""
+	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(code), bcrypt.DefaultCost)
 	_, _ = s.pool.Exec(r.Context(), `
 		INSERT INTO otp_challenges (tenant_id, phone, code_hash, expires_at)
 		VALUES ($1::uuid, $2, $3, NOW() + INTERVAL '10 minutes')
 	`, tenantID, phone, string(hash))
 	platform.WriteJSON(w, http.StatusOK, map[string]any{
-		"message": "OTP queued for delivery via SMS/WhatsApp (use 123456 in dev mode).",
+		"message": "OTP queued for delivery via SMS/WhatsApp" + devMsg + ".",
 	})
 }
 
@@ -340,16 +353,27 @@ func (s *Service) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		slug = "endoworld"
 	}
 	var challengeID int64
+	var attempts int
 	var codeHash string
 	var tenantID, tenantSlug, tenantName string
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT o.id, o.code_hash, t.id::text, t.slug, t.name
+		SELECT o.id, o.attempts, o.code_hash, t.id::text, t.slug, t.name
 		FROM otp_challenges o
 		JOIN tenants t ON t.id = o.tenant_id
 		WHERE LOWER(t.slug) = LOWER($1) AND o.phone = $2 AND o.consumed = FALSE AND o.expires_at > NOW()
 		ORDER BY o.created_at DESC LIMIT 1
-	`, slug, strings.TrimSpace(in.Phone)).Scan(&challengeID, &codeHash, &tenantID, &tenantSlug, &tenantName)
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(codeHash), []byte(strings.TrimSpace(in.Code))) != nil {
+	`, slug, strings.TrimSpace(in.Phone)).Scan(&challengeID, &attempts, &codeHash, &tenantID, &tenantSlug, &tenantName)
+	if err != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "invalid or expired OTP")
+		return
+	}
+	if attempts >= 5 {
+		_, _ = s.pool.Exec(r.Context(), `UPDATE otp_challenges SET consumed = TRUE WHERE id = $1`, challengeID)
+		platform.WriteError(w, http.StatusTooManyRequests, "OTP locked after 5 failed attempts; request a new OTP")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(codeHash), []byte(strings.TrimSpace(in.Code))) != nil {
+		_, _ = s.pool.Exec(r.Context(), `UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = $1`, challengeID)
 		platform.WriteError(w, http.StatusUnauthorized, "invalid or expired OTP")
 		return
 	}
@@ -440,6 +464,12 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusBadRequest, "username, full_name, and password (min 8 chars) are required")
 		return
 	}
+	targetRole := strings.TrimSpace(in.Role)
+	// Server-side privilege escalation guard
+	if !CanAssignRole(actor.Role, targetRole) {
+		platform.WriteError(w, http.StatusForbidden, "not permitted to assign role "+targetRole)
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 10)
 	if err != nil {
 		platform.WriteError(w, http.StatusInternalServerError, "could not hash password")
@@ -452,7 +482,7 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		RETURNING id
 	`, actor.TenantID, strings.TrimSpace(in.Username), strings.TrimSpace(in.FullName),
 		strings.TrimSpace(in.Email), strings.TrimSpace(in.Phone), string(hash),
-		strings.TrimSpace(in.Role), strings.TrimSpace(in.Department), strings.TrimSpace(in.Specialization), actor.Username).Scan(&uid)
+		targetRole, strings.TrimSpace(in.Department), strings.TrimSpace(in.Specialization), actor.Username).Scan(&uid)
 	if err != nil {
 		platform.WriteError(w, http.StatusConflict, "username already exists or invalid role")
 		return
@@ -506,12 +536,21 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 	if !platform.DecodeJSON(w, r, 16<<10, &in) {
 		return
 	}
-	var targetUsername string
+	var targetUsername, currentRole string
 	err = s.pool.QueryRow(r.Context(), `
-		SELECT username FROM user_accounts WHERE tenant_id = $1::uuid AND id = $2
-	`, actor.TenantID, uid).Scan(&targetUsername)
+		SELECT username, role FROM user_accounts WHERE tenant_id = $1::uuid AND id = $2
+	`, actor.TenantID, uid).Scan(&targetUsername, &currentRole)
 	if err != nil {
 		platform.WriteError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	// Server-side privilege escalation guard on target & requested role
+	if !CanAssignRole(actor.Role, currentRole) {
+		platform.WriteError(w, http.StatusForbidden, "not permitted to modify a "+currentRole+" account")
+		return
+	}
+	if in.Role != nil && !CanAssignRole(actor.Role, strings.TrimSpace(*in.Role)) {
+		platform.WriteError(w, http.StatusForbidden, "not permitted to assign role "+strings.TrimSpace(*in.Role))
 		return
 	}
 	if in.NewPassword != "" {

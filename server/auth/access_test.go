@@ -24,4 +24,34 @@ func TestCanAccessRBAC(t *testing.T) {
 	if !CanAccess("Patient", "POST", "/api/mobile/devices") || !CanAccess("Doctor", "POST", "/api/mobile/devices") {
 		t.Fatal("Mobile roles must register FCM tokens")
 	}
+	if !CanAccess("BiomedicalEngineer", "GET", "/api/ops/assets") {
+		t.Fatal("BiomedicalEngineer must access biomedical assets")
+	}
+	if CanAccess("Reception", "POST", "/api/ops/vouchers") {
+		t.Fatal("Reception must not create expense vouchers")
+	}
+	if !CanAccess("Cashier", "POST", "/api/ops/vouchers") {
+		t.Fatal("Cashier must access expense vouchers")
+	}
+}
+
+func TestCanAssignRole(t *testing.T) {
+	if !CanAssignRole("SuperAdmin", "SuperAdmin") {
+		t.Fatal("SuperAdmin must be able to assign SuperAdmin")
+	}
+	if CanAssignRole("HospitalAdmin", "SuperAdmin") {
+		t.Fatal("HospitalAdmin must NOT escalate to SuperAdmin")
+	}
+	if !CanAssignRole("HospitalAdmin", "AssistantDoctor") {
+		t.Fatal("HospitalAdmin must assign hospital roles")
+	}
+	if CanAssignRole("HR", "HospitalAdmin") || CanAssignRole("HR", "SuperAdmin") || CanAssignRole("HR", "MedicalSuperintendent") {
+		t.Fatal("HR must NOT assign admin roles")
+	}
+	if !CanAssignRole("HR", "Nurse") {
+		t.Fatal("HR must assign staff roles")
+	}
+	if CanAssignRole("Doctor", "Nurse") {
+		t.Fatal("Doctor must NOT assign roles")
+	}
 }
