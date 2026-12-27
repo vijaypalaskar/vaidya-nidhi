@@ -1,0 +1,9 @@
+{
+  "name": "Vaidya Nidhi Hospital OS",
+  "short_name": "Vaidya Nidhi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f766e",
+  "description": "Offline-first multi-tenant Hospital Core, Doctor EMR, Pharmacy, Billing, and Super-Admin SaaS portal."
+}

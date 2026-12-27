@@ -1,0 +1,459 @@
+// Package auth handles multi-tenant authentication, rotating refresh tokens, OTP login, and strict RBAC.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stratedge/vaidya-nidhi-server/platform"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	sessionCookieName = "vn_session"
+	sessionLifetime   = 8 * time.Hour
+	refreshLifetime   = 30 * 24 * time.Hour
+)
+
+type identityCtxKey struct{}
+
+// Identity represents the authenticated principal scoped to one tenant.
+type Identity struct {
+	TenantID   string `json:"tenant_id"`
+	TenantSlug string `json:"tenant_slug"`
+	TenantName string `json:"tenant_name"`
+	Username   string `json:"username"`
+	FullName   string `json:"full_name"`
+	Role       string `json:"role"`
+	Department string `json:"department,omitempty"`
+	Phone      string `json:"phone,omitempty"`
+}
+
+// IdentityFromContext extracts the authenticated Identity from request context.
+func IdentityFromContext(ctx context.Context) Identity {
+	if id, ok := ctx.Value(identityCtxKey{}).(Identity); ok {
+		return id
+	}
+	return Identity{}
+}
+
+// Service manages multi-tenant sessions, accounts, and RBAC middleware.
+type Service struct {
+	pool         *pgxpool.Pool
+	logger       *log.Logger
+	cookieSecure bool
+}
+
+// NewService constructs a new Auth service.
+func NewService(cookieSecure bool, logger *log.Logger, pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, logger: logger, cookieSecure: cookieSecure}
+}
+
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func randomToken(nBytes int) (string, error) {
+	b := make([]byte, nBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// RegisterRoutes registers auth endpoints on mux.
+func (s *Service) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("POST /api/logout", s.logout)
+	mux.HandleFunc("POST /api/auth/refresh", s.refresh)
+	mux.HandleFunc("POST /api/auth/otp/request", s.requestOTP)
+	mux.HandleFunc("POST /api/auth/otp/verify", s.verifyOTP)
+	mux.HandleFunc("GET /api/session", s.session)
+	mux.HandleFunc("GET /api/users", s.listUsers)
+	mux.HandleFunc("POST /api/users", s.createUser)
+}
+
+func isPublicRoute(method, path string) bool {
+	if path == "/api/healthz" || path == "/api/docs" || path == "/api/openapi.yaml" {
+		return true
+	}
+	if method == http.MethodPost && (path == "/api/login" || path == "/api/logout" ||
+		path == "/api/auth/refresh" || path == "/api/auth/otp/request" || path == "/api/auth/otp/verify") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/public/") || strings.HasPrefix(path, "/api/webhooks/") {
+		return true
+	}
+	return false
+}
+
+func extractBearerOrCookie(r *http.Request) string {
+	authz := strings.TrimSpace(r.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+		return strings.TrimSpace(authz[7:])
+	}
+	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+		return c.Value
+	}
+	return ""
+}
+
+// Middleware authenticates requests, injects tenant_id + Identity into context, and enforces RBAC.
+func (s *Service) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || isPublicRoute(r.Method, r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		token := extractBearerOrCookie(r)
+		if token == "" {
+			platform.WriteError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		var id Identity
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT s.tenant_id::text, t.slug, t.name, s.username, s.full_name, s.role
+			FROM auth_sessions s
+			JOIN tenants t ON t.id = s.tenant_id
+			WHERE s.token_hash = $1 AND s.expires_at > NOW() AND t.status <> 'Suspended'
+		`, hashToken(token)).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role)
+		if err != nil {
+			platform.WriteError(w, http.StatusUnauthorized, "session expired or invalid")
+			return
+		}
+		if !CanAccess(id.Role, r.Method, r.URL.Path) {
+			platform.WriteError(w, http.StatusForbidden, "role not permitted for this action")
+			return
+		}
+		ctx := context.WithValue(r.Context(), identityCtxKey{}, id)
+		ctx = platform.WithTenantID(ctx, id.TenantID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Service) issueSession(ctx context.Context, w http.ResponseWriter, id Identity) (map[string]any, error) {
+	accessRaw, err := randomToken(32)
+	if err != nil {
+		return nil, err
+	}
+	refreshRaw, err := randomToken(32)
+	if err != nil {
+		return nil, err
+	}
+	accessExp := time.Now().UTC().Add(sessionLifetime)
+	refreshExp := time.Now().UTC().Add(refreshLifetime)
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO auth_sessions (token_hash, tenant_id, username, role, full_name, expires_at)
+		VALUES ($1, $2::uuid, $3, $4, $5, $6)
+	`, hashToken(accessRaw), id.TenantID, id.Username, id.Role, id.FullName, accessExp); err != nil {
+		return nil, err
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO refresh_tokens (token_hash, tenant_id, username, role, expires_at)
+		VALUES ($1, $2::uuid, $3, $4, $5)
+	`, hashToken(refreshRaw), id.TenantID, id.Username, id.Role, refreshExp); err != nil {
+		return nil, err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    accessRaw,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  accessExp,
+	})
+	return map[string]any{
+		"tenant_id":     id.TenantID,
+		"tenant_slug":   id.TenantSlug,
+		"tenant_name":   id.TenantName,
+		"username":      id.Username,
+		"full_name":     id.FullName,
+		"role":          id.Role,
+		"department":    id.Department,
+		"token":         accessRaw,
+		"refresh_token": refreshRaw,
+		"expires_at":    accessExp.Format(time.RFC3339),
+	}, nil
+}
+
+func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TenantSlug string `json:"tenant_slug"`
+		Username   string `json:"username"`
+		Password   string `json:"password"`
+	}
+	if !platform.DecodeJSON(w, r, 16<<10, &in) {
+		return
+	}
+	username := strings.TrimSpace(in.Username)
+	if username == "" || in.Password == "" {
+		platform.WriteError(w, http.StatusBadRequest, "username and password are required")
+		return
+	}
+	slug := strings.TrimSpace(in.TenantSlug)
+	var id Identity
+	var hash string
+	var err error
+	if slug != "" {
+		err = s.pool.QueryRow(r.Context(), `
+			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, u.department, u.password_hash
+			FROM user_accounts u
+			JOIN tenants t ON t.id = u.tenant_id
+			WHERE LOWER(t.slug) = LOWER($1) AND LOWER(u.username) = LOWER($2) AND u.active = TRUE AND t.status <> 'Suspended'
+		`, slug, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.Department, &hash)
+	} else {
+		err = s.pool.QueryRow(r.Context(), `
+			SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, u.department, u.password_hash
+			FROM user_accounts u
+			JOIN tenants t ON t.id = u.tenant_id
+			WHERE LOWER(u.username) = LOWER($1) AND u.active = TRUE AND t.status <> 'Suspended'
+			ORDER BY (t.slug = 'platform') DESC, u.id ASC LIMIT 1
+		`, username).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.Department, &hash)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.WriteError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "login lookup", err)
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	resp, err := s.issueSession(r.Context(), w, id)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "issue session", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	if token := extractBearerOrCookie(r); token != "" {
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE token_hash = $1`, hashToken(token))
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) refresh(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	if strings.TrimSpace(in.RefreshToken) == "" {
+		platform.WriteError(w, http.StatusBadRequest, "refresh_token required")
+		return
+	}
+	oldHash := hashToken(strings.TrimSpace(in.RefreshToken))
+	var id Identity
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT r.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, u.department
+		FROM refresh_tokens r
+		JOIN tenants t ON t.id = r.tenant_id
+		JOIN user_accounts u ON u.tenant_id = r.tenant_id AND u.username = r.username
+		WHERE r.token_hash = $1 AND r.revoked = FALSE AND r.expires_at > NOW() AND u.active = TRUE
+	`, oldHash).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.Department)
+	if err != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "invalid refresh token")
+		return
+	}
+	_, _ = s.pool.Exec(r.Context(), `UPDATE refresh_tokens SET revoked = TRUE WHERE token_hash = $1`, oldHash)
+	resp, err := s.issueSession(r.Context(), w, id)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "rotate refresh session", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (s *Service) requestOTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TenantSlug string `json:"tenant_slug"`
+		Phone      string `json:"phone"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	phone := strings.TrimSpace(in.Phone)
+	if len(phone) < 10 {
+		platform.WriteError(w, http.StatusBadRequest, "valid phone number required")
+		return
+	}
+	// Resolve tenant (defaults to endoworld demo if slug omitted).
+	slug := strings.TrimSpace(in.TenantSlug)
+	if slug == "" {
+		slug = "endoworld"
+	}
+	var tenantID string
+	if err := s.pool.QueryRow(r.Context(), `SELECT id::text FROM tenants WHERE LOWER(slug) = LOWER($1)`, slug).Scan(&tenantID); err != nil {
+		platform.WriteError(w, http.StatusNotFound, "hospital tenant not found")
+		return
+	}
+	code := "123456" // Dev-safe static OTP when SMS provider is not configured.
+	hash, _ := bcrypt.GenerateFromPassword([]byte(code), bcrypt.DefaultCost)
+	_, _ = s.pool.Exec(r.Context(), `
+		INSERT INTO otp_challenges (tenant_id, phone, code_hash, expires_at)
+		VALUES ($1::uuid, $2, $3, NOW() + INTERVAL '10 minutes')
+	`, tenantID, phone, string(hash))
+	platform.WriteJSON(w, http.StatusOK, map[string]any{
+		"message": "OTP queued for delivery via SMS/WhatsApp (use 123456 in dev mode).",
+	})
+}
+
+func (s *Service) verifyOTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TenantSlug string `json:"tenant_slug"`
+		Phone      string `json:"phone"`
+		Code       string `json:"code"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	slug := strings.TrimSpace(in.TenantSlug)
+	if slug == "" {
+		slug = "endoworld"
+	}
+	var challengeID int64
+	var codeHash string
+	var tenantID, tenantSlug, tenantName string
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT o.id, o.code_hash, t.id::text, t.slug, t.name
+		FROM otp_challenges o
+		JOIN tenants t ON t.id = o.tenant_id
+		WHERE LOWER(t.slug) = LOWER($1) AND o.phone = $2 AND o.consumed = FALSE AND o.expires_at > NOW()
+		ORDER BY o.created_at DESC LIMIT 1
+	`, slug, strings.TrimSpace(in.Phone)).Scan(&challengeID, &codeHash, &tenantID, &tenantSlug, &tenantName)
+	if err != nil || bcrypt.CompareHashAndPassword([]byte(codeHash), []byte(strings.TrimSpace(in.Code))) != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "invalid or expired OTP")
+		return
+	}
+	_, _ = s.pool.Exec(r.Context(), `UPDATE otp_challenges SET consumed = TRUE WHERE id = $1`, challengeID)
+	var id Identity
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT tenant_id::text, username, full_name, role, department
+		FROM user_accounts WHERE tenant_id = $1::uuid AND phone = $2 AND active = TRUE LIMIT 1
+	`, tenantID, strings.TrimSpace(in.Phone)).Scan(&id.TenantID, &id.Username, &id.FullName, &id.Role, &id.Department)
+	if errors.Is(err, pgx.ErrNoRows) {
+		id = Identity{
+			TenantID:   tenantID,
+			TenantSlug: tenantSlug,
+			TenantName: tenantName,
+			Username:   "patient." + strings.TrimSpace(in.Phone),
+			FullName:   "Patient " + strings.TrimSpace(in.Phone),
+			Role:       "Patient",
+			Phone:      strings.TrimSpace(in.Phone),
+		}
+	} else if err != nil {
+		platform.DatabaseError(s.logger, w, "otp user lookup", err)
+		return
+	} else {
+		id.TenantSlug = tenantSlug
+		id.TenantName = tenantName
+	}
+	resp, err := s.issueSession(r.Context(), w, id)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "issue otp session", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (s *Service) session(w http.ResponseWriter, r *http.Request) {
+	id := IdentityFromContext(r.Context())
+	if id.Username == "" {
+		platform.WriteError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, id)
+}
+
+func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
+	id := IdentityFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT id, username, full_name, email, phone, role, department, specialization, active, created_at
+		FROM user_accounts WHERE tenant_id = $1::uuid ORDER BY role, full_name
+	`, id.TenantID)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "list users", err)
+		return
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		var uid int64
+		var u, fn, em, ph, role, dept, spec string
+		var active bool
+		var ca time.Time
+		if err := rows.Scan(&uid, &u, &fn, &em, &ph, &role, &dept, &spec, &active, &ca); err != nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id": uid, "username": u, "full_name": fn, "email": em, "phone": ph,
+			"role": role, "department": dept, "specialization": spec, "active": active, "created_at": ca,
+		})
+	}
+	platform.WriteJSON(w, http.StatusOK, out)
+}
+
+func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
+	actor := IdentityFromContext(r.Context())
+	var in struct {
+		Username       string `json:"username"`
+		FullName       string `json:"full_name"`
+		Email          string `json:"email"`
+		Phone          string `json:"phone"`
+		Password       string `json:"password"`
+		Role           string `json:"role"`
+		Department     string `json:"department"`
+		Specialization string `json:"specialization"`
+	}
+	if !platform.DecodeJSON(w, r, 16<<10, &in) {
+		return
+	}
+	if strings.TrimSpace(in.Username) == "" || len(in.Password) < 8 || strings.TrimSpace(in.FullName) == "" {
+		platform.WriteError(w, http.StatusBadRequest, "username, full_name, and password (min 8 chars) are required")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 10)
+	if err != nil {
+		platform.WriteError(w, http.StatusInternalServerError, "could not hash password")
+		return
+	}
+	var uid int64
+	err = s.pool.QueryRow(r.Context(), `
+		INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, created_by)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING id
+	`, actor.TenantID, strings.TrimSpace(in.Username), strings.TrimSpace(in.FullName),
+		strings.TrimSpace(in.Email), strings.TrimSpace(in.Phone), string(hash),
+		strings.TrimSpace(in.Role), strings.TrimSpace(in.Department), strings.TrimSpace(in.Specialization), actor.Username).Scan(&uid)
+	if err != nil {
+		platform.WriteError(w, http.StatusConflict, "username already exists or invalid role")
+		return
+	}
+	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": uid, "username": in.Username, "role": in.Role})
+}

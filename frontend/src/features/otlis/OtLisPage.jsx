@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { request } from "../../lib/api.js";
+import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
+
+export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, onRefresh, notify }) {
+  const [tab, setTab] = useState("ot");
+  const [otOpen, setOtOpen] = useState(false);
+  const [icuOpen, setIcuOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [otForm, setOtForm] = useState({ patient_id: "", ot_room: "OT-1", procedure_name: "", cssd_tray_code: "CSSD-GEN-101" });
+  const [icuForm, setIcuForm] = useState({ admission_id: "", ventilator_mode: "AC/VC", fio2: 40, spo2: 98, bp_systolic: 120, bp_diastolic: 80, heart_rate: 76, urine_output_ml: 450, notes: "" });
+  const [diagForm, setDiagForm] = useState({ patient_id: "", order_kind: "LIS", test_name: "CBC + CRP", is_home_collection: false, collection_address: "" });
+
+  async function saveOT(e) {
+    e.preventDefault();
+    try {
+      await request("/api/clinical/ot", { method: "POST", body: JSON.stringify({ ...otForm, patient_id: Number(otForm.patient_id) }) });
+      notify("Surgery scheduled with CSSD tray linked");
+      setOtOpen(false);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function saveICU(e) {
+    e.preventDefault();
+    try {
+      await request("/api/clinical/icu", {
+        method: "POST",
+        body: JSON.stringify({
+          ...icuForm, admission_id: Number(icuForm.admission_id),
+          fio2: Number(icuForm.fio2), spo2: Number(icuForm.spo2),
+          bp_systolic: Number(icuForm.bp_systolic), bp_diastolic: Number(icuForm.bp_diastolic),
+          heart_rate: Number(icuForm.heart_rate), urine_output_ml: Number(icuForm.urine_output_ml),
+        }),
+      });
+      notify("ICU ventilator & vitals log recorded");
+      setIcuOpen(false);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function saveDiag(e) {
+    e.preventDefault();
+    try {
+      const r = await request("/api/clinical/diagnostics", { method: "POST", body: JSON.stringify({ ...diagForm, patient_id: Number(diagForm.patient_id) }) });
+      notify(`Order created · Barcode ${r.sample_barcode}`);
+      setDiagOpen(false);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function approveDiag(id) {
+    try {
+      await request(`/api/clinical/diagnostics/${id}`, { method: "PATCH", body: JSON.stringify({ status: "Approved" }) });
+      notify("Report verified & approved");
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
+
+  return (
+    <div className="card">
+      <div className="between">
+        <Tabs active={tab} onChange={setTab} items={[
+          { id: "ot", label: `OT & CSSD (${otList.length})` },
+          { id: "icu", label: `ICU Ventilator Logs (${icuLogs.length})` },
+          { id: "diag", label: `LIS & RIS-PACS (${diagnostics.length})` },
+        ]} />
+        <div className="row">
+          {tab === "ot" && <button className="btn btn-primary" onClick={() => setOtOpen(true)}>+ Schedule OT</button>}
+          {tab === "icu" && <button className="btn btn-primary" onClick={() => setIcuOpen(true)}>+ Record ICU Log</button>}
+          {tab === "diag" && (
+            <>
+              <a className="btn" href="http://localhost:8042/ui/app/" target="_blank" rel="noreferrer">🩻 Orthanc DICOM</a>
+              <button className="btn btn-primary" onClick={() => setDiagOpen(true)}>+ Order Lab / Scan</button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {tab === "ot" && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>OT Room</th><th>Patient</th><th>Procedure</th><th>Surgeon</th><th>CSSD Tray</th><th>Status</th></tr></thead>
+            <tbody>{otList.map((o) => <tr key={o.id}><td><strong>{o.ot_room}</strong></td><td>{o.patient_name}</td><td>{o.procedure_name}</td><td>{o.surgeon_username}</td><td><span className="badge badge-brand">{o.cssd_tray_code}</span></td><td><StatusBadge status={o.status} /></td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === "icu" && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>IPD</th><th>Patient</th><th>Vent Mode</th><th>FiO2 / SpO2</th><th>BP / HR</th><th>Urine</th><th>Notes</th></tr></thead>
+            <tbody>{icuLogs.map((l) => <tr key={l.id}><td>{l.ipd_number}</td><td>{l.patient_name}</td><td>{l.ventilator_mode}</td><td>{l.fio2}% / {l.spo2}%</td><td>{l.bp} / {l.heart_rate}</td><td>{l.urine_output_ml} ml</td><td>{l.notes}</td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === "diag" && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Barcode</th><th>Kind</th><th>Patient</th><th>Test</th><th>Home?</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {diagnostics.map((d) => (
+                <tr key={d.id}>
+                  <td><strong>{d.sample_barcode}</strong></td><td>{d.order_kind}</td><td>{d.patient_name}</td><td>{d.test_name}</td>
+                  <td>{d.is_home_collection ? "Yes" : "No"}</td><td><StatusBadge status={d.status} /></td>
+                  <td>{d.status !== "Approved" && <button className="btn" onClick={() => approveDiag(d.id)}>Approve</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal open={otOpen} title="Schedule Surgery / Cath Lab" onClose={() => setOtOpen(false)}>
+        <form onSubmit={saveOT} className="grid" style={{ gap: 10 }}>
+          <Field label="Patient"><select className="input" required value={otForm.patient_id} onChange={(e) => setOtForm({ ...otForm, patient_id: e.target.value })}><option value="">Select...</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></Field>
+          <Field label="OT / Cath Room"><input className="input" required value={otForm.ot_room} onChange={(e) => setOtForm({ ...otForm, ot_room: e.target.value })} /></Field>
+          <Field label="Procedure"><input className="input" required value={otForm.procedure_name} onChange={(e) => setOtForm({ ...otForm, procedure_name: e.target.value })} /></Field>
+          <Field label="CSSD Sterile Tray Code"><input className="input" value={otForm.cssd_tray_code} onChange={(e) => setOtForm({ ...otForm, cssd_tray_code: e.target.value })} /></Field>
+          <button className="btn btn-primary" type="submit">Schedule</button>
+        </form>
+      </Modal>
+
+      <Modal open={icuOpen} title="Record ICU Ventilator & Vitals Log" onClose={() => setIcuOpen(false)}>
+        <form onSubmit={saveICU} className="grid" style={{ gap: 10 }}>
+          <Field label="IPD Admission"><select className="input" required value={icuForm.admission_id} onChange={(e) => setIcuForm({ ...icuForm, admission_id: e.target.value })}><option value="">Select...</option>{admissions.map((a) => <option key={a.id} value={a.id}>{a.ipd_number} — {a.patient_name}</option>)}</select></Field>
+          <div className="grid grid-3" style={{ gap: 8 }}>
+            <Field label="Mode"><input className="input" value={icuForm.ventilator_mode} onChange={(e) => setIcuForm({ ...icuForm, ventilator_mode: e.target.value })} /></Field>
+            <Field label="FiO2 %"><input className="input" type="number" value={icuForm.fio2} onChange={(e) => setIcuForm({ ...icuForm, fio2: e.target.value })} /></Field>
+            <Field label="SpO2 %"><input className="input" type="number" value={icuForm.spo2} onChange={(e) => setIcuForm({ ...icuForm, spo2: e.target.value })} /></Field>
+          </div>
+          <div className="grid grid-3" style={{ gap: 8 }}>
+            <Field label="BP Sys"><input className="input" type="number" value={icuForm.bp_systolic} onChange={(e) => setIcuForm({ ...icuForm, bp_systolic: e.target.value })} /></Field>
+            <Field label="BP Dia"><input className="input" type="number" value={icuForm.bp_diastolic} onChange={(e) => setIcuForm({ ...icuForm, bp_diastolic: e.target.value })} /></Field>
+            <Field label="HR"><input className="input" type="number" value={icuForm.heart_rate} onChange={(e) => setIcuForm({ ...icuForm, heart_rate: e.target.value })} /></Field>
+          </div>
+          <Field label="Notes"><input className="input" value={icuForm.notes} onChange={(e) => setIcuForm({ ...icuForm, notes: e.target.value })} /></Field>
+          <button className="btn btn-primary" type="submit">Save ICU Log</button>
+        </form>
+      </Modal>
+
+      <Modal open={diagOpen} title="Create LIS / RIS Diagnostic Order" onClose={() => setDiagOpen(false)}>
+        <form onSubmit={saveDiag} className="grid" style={{ gap: 10 }}>
+          <Field label="Patient"><select className="input" required value={diagForm.patient_id} onChange={(e) => setDiagForm({ ...diagForm, patient_id: e.target.value })}><option value="">Select...</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></Field>
+          <Field label="Kind"><select className="input" value={diagForm.order_kind} onChange={(e) => setDiagForm({ ...diagForm, order_kind: e.target.value })}><option value="LIS">LIS (Pathology / Lab)</option><option value="RIS">RIS (X-Ray / CT / MRI)</option></select></Field>
+          <Field label="Test Name"><input className="input" required value={diagForm.test_name} onChange={(e) => setDiagForm({ ...diagForm, test_name: e.target.value })} /></Field>
+          <label className="row"><input type="checkbox" checked={diagForm.is_home_collection} onChange={(e) => setDiagForm({ ...diagForm, is_home_collection: e.target.checked })} /> Assign Home Collection (Phlebotomist App)</label>
+          <button className="btn btn-primary" type="submit">Generate Barcode & Order</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}

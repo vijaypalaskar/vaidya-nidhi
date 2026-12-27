@@ -1,0 +1,626 @@
+package admin
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type migration struct {
+	version int
+	name    string
+	sql     string
+}
+
+var migrations = []migration{
+	{
+		version: 1,
+		name:    "multi_tenant_core_and_auth",
+		sql: `
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS tenants (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    custom_domain TEXT UNIQUE,
+    city TEXT NOT NULL DEFAULT 'Chhatrapati Sambhajinagar',
+    state TEXT NOT NULL DEFAULT 'Maharashtra',
+    phone TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    gstin TEXT NOT NULL DEFAULT '',
+    receipt_prefix TEXT NOT NULL DEFAULT 'VN',
+    theme_primary TEXT NOT NULL DEFAULT '#0F766E',
+    theme_accent TEXT NOT NULL DEFAULT '#E0A96D',
+    logo_url TEXT NOT NULL DEFAULT '',
+    abdm_hip_id TEXT NOT NULL DEFAULT '',
+    razorpay_account_id TEXT NOT NULL DEFAULT '',
+    whatsapp_phone_id TEXT NOT NULL DEFAULT '',
+    plan TEXT NOT NULL DEFAULT 'Standard' CHECK (plan IN ('Starter','Pro','Enterprise')),
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Trial','Suspended')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tenant_specialties (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    pack_key TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, pack_key)
+);
+
+CREATE TABLE IF NOT EXISTS user_accounts (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN (
+        'SuperAdmin','HospitalAdmin','Doctor','Nurse','Reception','Pharmacist',
+        'LabTech','Radiologist','Billing','HR','Security','Housekeeping',
+        'CanteenStaff','Phlebotomist','Patient','Family','ReferringGP'
+    )),
+    department TEXT NOT NULL DEFAULT '',
+    specialization TEXT NOT NULL DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by TEXT NOT NULL DEFAULT 'system',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, username)
+);
+CREATE INDEX IF NOT EXISTS user_accounts_phone_idx ON user_accounts (phone);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash TEXT PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    full_name TEXT NOT NULL DEFAULT '',
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS auth_sessions_user_idx ON auth_sessions (tenant_id, username);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash TEXT PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS otp_challenges (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    phone TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    consumed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS provider_settings (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (provider IN ('whatsapp','sms','email','ai','abdm','razorpay','s3')),
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    secrets_encrypted BYTEA,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, provider)
+);
+
+CREATE TABLE IF NOT EXISTS mobile_devices (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    app_kind TEXT NOT NULL DEFAULT 'consumer' CHECK (app_kind IN ('consumer','doctor','field_ops')),
+    platform TEXT NOT NULL DEFAULT 'android',
+    fcm_token TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, fcm_token)
+);
+
+CREATE TABLE IF NOT EXISTS activity_log (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    actor TEXT NOT NULL,
+    actor_role TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL DEFAULT '',
+    entity_id TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS activity_log_tenant_idx ON activity_log (tenant_id, created_at DESC);
+`,
+	},
+	{
+		version: 2,
+		name:    "clinical_opd_ipd_ot_icu_lis_ris",
+		sql: `
+CREATE TABLE IF NOT EXISTS patients (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    uhid TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    dob DATE,
+    age_years INT NOT NULL DEFAULT 0,
+    gender TEXT NOT NULL DEFAULT 'Other' CHECK (gender IN ('Male','Female','Other')),
+    blood_group TEXT NOT NULL DEFAULT '',
+    abha_number TEXT NOT NULL DEFAULT '',
+    abha_address TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    allergies TEXT NOT NULL DEFAULT '',
+    emergency_contact TEXT NOT NULL DEFAULT '',
+    family_group_id TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, uhid)
+);
+CREATE INDEX IF NOT EXISTS patients_phone_idx ON patients (tenant_id, phone);
+CREATE INDEX IF NOT EXISTS patients_name_idx ON patients (tenant_id, LOWER(full_name));
+
+CREATE TABLE IF NOT EXISTS opd_visits (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+    doctor_username TEXT NOT NULL,
+    department TEXT NOT NULL DEFAULT '',
+    visit_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    token_number INT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'WalkIn' CHECK (channel IN ('WalkIn','WebWidget','WhatsApp','ConsumerApp','ABDMScanShare','ReferringGP')),
+    status TEXT NOT NULL DEFAULT 'Waiting' CHECK (status IN ('Waiting','InConsult','Completed','NoShow','Cancelled')),
+    chief_complaint TEXT NOT NULL DEFAULT '',
+    soap_notes JSONB NOT NULL DEFAULT '{}'::jsonb,
+    prescriptions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    vitals JSONB NOT NULL DEFAULT '{}'::jsonb,
+    fee_paise BIGINT NOT NULL DEFAULT 0,
+    payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK (payment_status IN ('Pending','Paid','Waived')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS opd_visits_queue_idx ON opd_visits (tenant_id, visit_date, doctor_username, token_number);
+
+CREATE TABLE IF NOT EXISTS wards (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    floor TEXT NOT NULL DEFAULT 'Ground',
+    ward_type TEXT NOT NULL DEFAULT 'General' CHECK (ward_type IN ('General','SemiPrivate','Private','ICU','NICU','CCU','DayCare','Emergency')),
+    daily_rate_paise BIGINT NOT NULL DEFAULT 0,
+    UNIQUE (tenant_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS beds (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    ward_id BIGINT NOT NULL REFERENCES wards(id) ON DELETE CASCADE,
+    bed_code TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Available' CHECK (status IN ('Available','Occupied','Cleaning','Maintenance','Reserved')),
+    current_admission_id BIGINT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, bed_code)
+);
+
+CREATE TABLE IF NOT EXISTS ipd_admissions (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    ipd_number TEXT NOT NULL,
+    patient_id BIGINT NOT NULL REFERENCES patients(id),
+    attending_doctor TEXT NOT NULL,
+    bed_id BIGINT REFERENCES beds(id),
+    admission_type TEXT NOT NULL DEFAULT 'Routine' CHECK (admission_type IN ('Routine','Emergency','MJPJAY','TPA')),
+    diagnosis TEXT NOT NULL DEFAULT '',
+    diet_order TEXT NOT NULL DEFAULT 'Normal' CHECK (diet_order IN ('Normal','Diabetic','Renal','Soft','Liquid','NPO','Pediatric')),
+    vitals_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+    med_admin_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+    discharge_summary TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Admitted' CHECK (status IN ('Admitted','DischargeRequested','Cleared','Discharged')),
+    gate_pass_code TEXT NOT NULL DEFAULT '',
+    admitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    discharged_at TIMESTAMPTZ,
+    UNIQUE (tenant_id, ipd_number)
+);
+
+CREATE TABLE IF NOT EXISTS ot_schedules (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT NOT NULL REFERENCES patients(id),
+    admission_id BIGINT REFERENCES ipd_admissions(id),
+    ot_room TEXT NOT NULL,
+    procedure_name TEXT NOT NULL,
+    surgeon_username TEXT NOT NULL,
+    anesthetist_username TEXT NOT NULL DEFAULT '',
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    who_checklist JSONB NOT NULL DEFAULT '{}'::jsonb,
+    cssd_tray_code TEXT NOT NULL DEFAULT '',
+    anesthesia_notes TEXT NOT NULL DEFAULT '',
+    consumables JSONB NOT NULL DEFAULT '[]'::jsonb,
+    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK (status IN ('Scheduled','PreOp','InSurgery','Completed','Cancelled')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS icu_logs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    admission_id BIGINT NOT NULL REFERENCES ipd_admissions(id) ON DELETE CASCADE,
+    ventilator_mode TEXT NOT NULL DEFAULT '',
+    fio2 NUMERIC(5,2) DEFAULT 0,
+    spo2 NUMERIC(5,2) DEFAULT 0,
+    bp_systolic INT DEFAULT 0,
+    bp_diastolic INT DEFAULT 0,
+    heart_rate INT DEFAULT 0,
+    urine_output_ml INT DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    recorded_by TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS diagnostic_orders (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_id BIGINT NOT NULL REFERENCES patients(id),
+    ordered_by TEXT NOT NULL,
+    order_kind TEXT NOT NULL CHECK (order_kind IN ('LIS','RIS')),
+    test_name TEXT NOT NULL,
+    sample_barcode TEXT NOT NULL DEFAULT '',
+    dicom_study_uid TEXT NOT NULL DEFAULT '',
+    analyzer_ref TEXT NOT NULL DEFAULT '',
+    results JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'Ordered' CHECK (status IN ('Ordered','SampleCollected','InProgress','PendingApproval','Approved','Dispatched')),
+    approved_by TEXT NOT NULL DEFAULT '',
+    is_home_collection BOOLEAN NOT NULL DEFAULT FALSE,
+    collection_address TEXT NOT NULL DEFAULT '',
+    phlebotomist_username TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+	},
+	{
+		version: 3,
+		name:    "pharmacy_finance_tpa_route_ledger",
+		sql: `
+CREATE TABLE IF NOT EXISTS pharmacy_batches (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    sku TEXT NOT NULL,
+    drug_name TEXT NOT NULL,
+    generic_name TEXT NOT NULL DEFAULT '',
+    batch_number TEXT NOT NULL,
+    expiry_date DATE NOT NULL,
+    quantity INT NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+    reorder_level INT NOT NULL DEFAULT 20,
+    mrp_paise BIGINT NOT NULL DEFAULT 0,
+    schedule_class TEXT NOT NULL DEFAULT 'OTC' CHECK (schedule_class IN ('OTC','H','H1','X_Narcotic')),
+    gst_percent NUMERIC(5,2) NOT NULL DEFAULT 12.00,
+    supplier_name TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, sku, batch_number)
+);
+
+CREATE TABLE IF NOT EXISTS pharmacy_indents (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    ward_name TEXT NOT NULL,
+    patient_id BIGINT REFERENCES patients(id),
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Issued','Cancelled')),
+    requested_by TEXT NOT NULL,
+    issued_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS narcotics_register (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    batch_id BIGINT REFERENCES pharmacy_batches(id),
+    drug_name TEXT NOT NULL,
+    patient_id BIGINT REFERENCES patients(id),
+    prescribing_doctor TEXT NOT NULL,
+    quantity_dispensed INT NOT NULL,
+    dispensed_by TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    dispensed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    po_number TEXT NOT NULL,
+    vendor_name TEXT NOT NULL,
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Approved','Received','Cancelled')),
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, po_number)
+);
+
+CREATE TABLE IF NOT EXISTS invoices (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    invoice_number TEXT NOT NULL,
+    patient_id BIGINT REFERENCES patients(id),
+    admission_id BIGINT REFERENCES ipd_admissions(id),
+    department TEXT NOT NULL DEFAULT 'OPD',
+    line_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    subtotal_paise BIGINT NOT NULL DEFAULT 0,
+    gst_paise BIGINT NOT NULL DEFAULT 0,
+    discount_paise BIGINT NOT NULL DEFAULT 0,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    paid_paise BIGINT NOT NULL DEFAULT 0,
+    payer_type TEXT NOT NULL DEFAULT 'Self' CHECK (payer_type IN ('Self','TPA','MJPJAY','Corporate','Split')),
+    tpa_name TEXT NOT NULL DEFAULT '',
+    tpa_status TEXT NOT NULL DEFAULT '' ,
+    doctor_share_paise BIGINT NOT NULL DEFAULT 0,
+    doctor_username TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','PartiallyPaid','Paid','Void')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, invoice_number)
+);
+
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    voucher_no TEXT NOT NULL,
+    account_code TEXT NOT NULL,
+    account_name TEXT NOT NULL,
+    entry_type TEXT NOT NULL CHECK (entry_type IN ('DEBIT','CREDIT')),
+    amount_paise BIGINT NOT NULL CHECK (amount_paise >= 0),
+    reference_type TEXT NOT NULL DEFAULT '',
+    reference_id TEXT NOT NULL DEFAULT '',
+    narration TEXT NOT NULL DEFAULT '',
+    posted_by TEXT NOT NULL,
+    posted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ledger_entries_tenant_idx ON ledger_entries (tenant_id, posted_at DESC);
+
+CREATE TABLE IF NOT EXISTS razorpay_orders (
+    order_id TEXT PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    invoice_id BIGINT REFERENCES invoices(id),
+    amount_paise BIGINT NOT NULL,
+    route_account_id TEXT NOT NULL DEFAULT '',
+    route_transfer_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Created' CHECK (status IN ('Created','Paid','Failed')),
+    payment_id TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+	},
+	{
+		version: 4,
+		name:    "canteen_vendors_compliance_fieldops_specialties",
+		sql: `
+CREATE TABLE IF NOT EXISTS canteen_orders (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    order_channel TEXT NOT NULL CHECK (order_channel IN ('IPDDiet','VisitorPOS','StaffCoupon','WhatsAppRoom')),
+    patient_id BIGINT REFERENCES patients(id),
+    bed_code TEXT NOT NULL DEFAULT '',
+    diet_type TEXT NOT NULL DEFAULT 'Normal',
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    delivery_status TEXT NOT NULL DEFAULT 'Preparing' CHECK (delivery_status IN ('Preparing','Dispatched','Delivered','Cancelled')),
+    delivered_by TEXT NOT NULL DEFAULT '',
+    qr_confirmed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS outsourced_contracts (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    service_type TEXT NOT NULL CHECK (service_type IN ('Security','Housekeeping','Canteen','Laundry','BMW')),
+    vendor_name TEXT NOT NULL,
+    contact_phone TEXT NOT NULL DEFAULT '',
+    contract_monthly_paise BIGINT NOT NULL DEFAULT 0,
+    headcount_required INT NOT NULL DEFAULT 1,
+    penalty_per_shortfall_paise BIGINT NOT NULL DEFAULT 50000,
+    pf_esic_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    police_verified_count INT NOT NULL DEFAULT 0,
+    valid_until DATE,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Expiring','Suspended')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS contractor_attendance (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    contract_id BIGINT NOT NULL REFERENCES outsourced_contracts(id) ON DELETE CASCADE,
+    shift_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    shift_name TEXT NOT NULL DEFAULT 'Morning',
+    present_count INT NOT NULL DEFAULT 0,
+    shortfall_count INT NOT NULL DEFAULT 0,
+    penalty_paise BIGINT NOT NULL DEFAULT 0,
+    verified_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS compliance_records (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    record_kind TEXT NOT NULL CHECK (record_kind IN ('ABDM_M1','ABDM_M2','ABDM_M3','NHCX','BiomedicalAMC','PCPNDT_FormF','MTP_Register','BirthExport','DeathExport','NABH_Audit')),
+    reference_no TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    due_date DATE,
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','Submitted','Verified','Overdue')),
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS field_ops_events (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    category TEXT NOT NULL CHECK (category IN (
+        'VisitorPass','GatePassScan','NICUMatch','PatrolCheckpoint','AmbulanceLog',
+        'CodeVioletSOS','BedCleaned','HygieneQR','MealTrayQR','HomeSampleScan'
+    )),
+    actor_username TEXT NOT NULL,
+    actor_role TEXT NOT NULL,
+    reference_code TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'Open',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS field_ops_tenant_idx ON field_ops_events (tenant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS specialty_records (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    pack_key TEXT NOT NULL,
+    patient_id BIGINT REFERENCES patients(id),
+    title TEXT NOT NULL,
+    data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS specialty_records_pack_idx ON specialty_records (tenant_id, pack_key, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS health_locker_items (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_phone TEXT NOT NULL,
+    abha_address TEXT NOT NULL DEFAULT '',
+    hospital_name TEXT NOT NULL,
+    record_type TEXT NOT NULL CHECK (record_type IN ('Prescription','LabReport','DischargeSummary','Imaging','Invoice','Vaccination','Tracker')),
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    file_url TEXT NOT NULL DEFAULT '',
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sync_mutations (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    client_request_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    applied_by TEXT NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, client_request_id)
+);
+
+CREATE TABLE IF NOT EXISTS uploaded_documents (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    storage_key TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'general',
+    uploaded_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+	},
+	{
+		version: 5,
+		name:    "enable_postgresql_row_level_security",
+		sql: `
+-- Enforce tenant isolation using app.tenant_id GUC set inside platform.WithTenantTx().
+-- Super-admin / migration / login lookups run without restricting tenant when app.tenant_id is empty/unset
+-- (application layer strictly scopes queries with tenant_id AND sets app.tenant_id in tenant transactions).
+DO $$
+DECLARE
+    tbl TEXT;
+    rls_tables TEXT[] := ARRAY[
+        'tenant_specialties','user_accounts','auth_sessions','refresh_tokens','otp_challenges',
+        'provider_settings','mobile_devices','activity_log','patients','opd_visits','wards','beds',
+        'ipd_admissions','ot_schedules','icu_logs','diagnostic_orders','pharmacy_batches',
+        'pharmacy_indents','narcotics_register','purchase_orders','invoices','ledger_entries',
+        'razorpay_orders','canteen_orders','outsourced_contracts','contractor_attendance',
+        'compliance_records','field_ops_events','specialty_records','health_locker_items',
+        'sync_mutations','uploaded_documents'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY rls_tables LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (current_setting(''app.tenant_id'', true) IS NULL OR current_setting(''app.tenant_id'', true) = '''' OR tenant_id = current_setting(''app.tenant_id'', true)::uuid)',
+            tbl
+        );
+    END LOOP;
+END $$;
+`,
+	},
+	{
+		version: 6,
+		name:    "ai_usage_logs_and_rls",
+		sql: `
+CREATE TABLE IF NOT EXISTS ai_usage_logs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    actor_username TEXT NOT NULL DEFAULT '',
+    vendor TEXT NOT NULL,
+    model TEXT NOT NULL,
+    feature TEXT NOT NULL,
+    billing_mode TEXT NOT NULL DEFAULT 'platform',
+    status TEXT NOT NULL DEFAULT 'ok',
+    latency_ms INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ai_usage_tenant_month_idx ON ai_usage_logs (tenant_id, created_at DESC);
+ALTER TABLE ai_usage_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON ai_usage_logs;
+CREATE POLICY tenant_isolation ON ai_usage_logs
+    USING (current_setting('app.tenant_id', true) IS NULL OR current_setting('app.tenant_id', true) = '' OR tenant_id = current_setting('app.tenant_id', true)::uuid);
+`,
+	},
+}
+
+func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			version INT PRIMARY KEY,
+			name TEXT NOT NULL,
+			applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)
+	`); err != nil {
+		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+	for _, m := range migrations {
+		var applied bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, m.version).Scan(&applied); err != nil {
+			return fmt.Errorf("check migration %d: %w", m.version, err)
+		}
+		if applied {
+			continue
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin migration %d: %w", m.version, err)
+		}
+		if _, err := tx.Exec(ctx, m.sql); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("apply migration %d (%s): %w", m.version, m.name, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version, name) VALUES ($1, $2)`, m.version, m.name); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("record migration %d: %w", m.version, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit migration %d: %w", m.version, err)
+		}
+	}
+	return nil
+}

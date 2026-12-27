@@ -1,0 +1,157 @@
+services:
+  api:
+    build:
+      context: ./server
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-vaidya}:${POSTGRES_PASSWORD:-local-dev-db-password}@db:5432/${POSTGRES_DB:-vaidyanidhi}?sslmode=disable
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      ORTHANC_URL: ${ORTHANC_URL:-http://orthanc:8042}
+      ORTHANC_USERNAME: ${ORTHANC_USERNAME:-orthanc}
+      ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:-local-dev-orthanc}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_ROUTE_ENABLED: ${RAZORPAY_ROUTE_ENABLED:-true}
+      PROVIDER_SECRETS_KEY: ${PROVIDER_SECRETS_KEY:-}
+      AI_DEFAULT_VENDOR: ${AI_DEFAULT_VENDOR:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v21.0}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      ABDM_BASE_URL: ${ABDM_BASE_URL:-https://dev.abdm.gov.in}
+      ABDM_CLIENT_ID: ${ABDM_CLIENT_ID:-}
+      ABDM_CLIENT_SECRET: ${ABDM_CLIENT_SECRET:-}
+      ABDM_CM_ID: ${ABDM_CM_ID:-sbx}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8090,http://localhost:5173}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT:-}
+      BASE_DOMAIN: ${BASE_DOMAIN:-vaidyanidhi.local}
+      UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /backups
+    expose:
+      - "8080"
+    ports:
+      - "127.0.0.1:8091:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      orthanc:
+        condition: service_started
+    volumes:
+      - vaidya-uploads:/app/uploads
+      - ./backups:/backups:ro
+      - ./firebase-service-account.json:/app/config/firebase-service-account.json:ro
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:8090:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vaidyanidhi}
+      POSTGRES_USER: ${POSTGRES_USER:-vaidya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-db-password}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - vaidya-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - vaidya-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  orthanc:
+    image: orthancteam/orthanc:latest
+    environment:
+      ORTHANC__NAME: "Vaidya Nidhi RIS-PACS"
+      ORTHANC__REGISTERED_USERS: "{\"${ORTHANC_USERNAME:-orthanc}\": \"${ORTHANC_PASSWORD:-local-dev-orthanc}\"}"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__OHIF__ENABLE: "true"
+    ports:
+      - "127.0.0.1:8042:8042"
+      - "127.0.0.1:4242:4242"
+    volumes:
+      - vaidya-orthanc:/var/lib/orthanc/db
+    restart: unless-stopped
+
+  # Optional local DB browser: docker compose --profile dev up -d adminer (http://localhost:8082)
+  adminer:
+    image: adminer:4
+    profiles: ["dev"]
+    ports:
+      - "127.0.0.1:8092:8080"
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  # Optional daily backup sidecar: docker compose --profile backup up -d backup
+  backup:
+    image: postgres:17-alpine
+    profiles: ["backup"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-vaidya}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-db-password}
+      PGDATABASE: ${POSTGRES_DB:-vaidyanidhi}
+    volumes:
+      - vaidya-uploads:/app/uploads:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          TS=$$(date +%Y%m%d-%H%M%S)
+          pg_dump -h "$$PGHOST" -U "$$PGUSER" -d "$$PGDATABASE" | gzip > "/backups/db-$$TS.sql.gz"
+          tar -czf "/backups/uploads-$$TS.tar.gz" -C /app/uploads .
+          find /backups -type f -mtime +30 -delete
+          sleep 86400
+        done
+    restart: unless-stopped
+
+volumes:
+  vaidya-data:
+  vaidya-uploads:
+  vaidya-redis:
+  vaidya-orthanc:

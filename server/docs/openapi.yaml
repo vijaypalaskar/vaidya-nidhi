@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: Vaidya Nidhi Multi-Tenant Hospital OS API
+  version: 1.0.0
+  description: Modular Go monolith powering Web Portals, 3 Flutter Mobile Apps, WhatsApp Bot, 10 Specialty Packs, and Outsourced Vendor/Canteen modules.
+paths:
+  /api/healthz:
+    get:
+      summary: Health check (PostgreSQL, Redis, Orthanc)
+  /api/login:
+    post:
+      summary: Multi-tenant password login (HttpOnly cookie + Bearer + rotating refresh token)
+  /api/auth/otp/request:
+    post:
+      summary: Request Phone OTP
+  /api/auth/otp/verify:
+    post:
+      summary: Verify Phone OTP
+  /api/session:
+    get:
+      summary: Current authenticated session identity
+  /api/tenants:
+    get:
+      summary: List hospital tenants (SuperAdmin)
+    post:
+      summary: Onboard new hospital tenant (SuperAdmin)
+  /api/tenants/current:
+    get:
+      summary: Active tenant branding, ABDM HIP_ID, and enabled specialty packs
+  /api/public/hospitals/{slug}:
+    get:
+      summary: Public hospital widget metadata & live OPD waiting count
+  /api/public/hospitals/{slug}/book:
+    post:
+      summary: Public 2-line website widget OPD booking
+  /api/dashboard:
+    get:
+      summary: Tenant live KPI summary
+  /api/clinical/patients:
+    get:
+      summary: Search/list patients (UHID / ABHA)
+    post:
+      summary: Register patient & generate instant UHID
+  /api/clinical/opd:
+    get:
+      summary: Today's OPD queue & EMR visits
+    post:
+      summary: Issue OPD token (Redis atomic counter)
+  /api/clinical/wards:
+    get:
+      summary: Live IPD ward & bed map
+  /api/clinical/admissions:
+    get:
+      summary: Active IPD admissions
+    post:
+      summary: Admit patient & mark bed Occupied
+  /api/clinical/admissions/{id}/discharge:
+    post:
+      summary: Discharge patient, generate gate-pass & trigger Housekeeping alert
+  /api/clinical/ot:
+    get:
+      summary: OT surgery calendar & CSSD tray tracking
+  /api/clinical/icu:
+    get:
+      summary: ICU ventilator & vitals logs
+    post:
+      summary: Record ICU ventilator log
+  /api/clinical/diagnostics:
+    get:
+      summary: LIS/RIS diagnostic orders
+  /api/clinical/dicom/studies:
+    get:
+      summary: Orthanc DICOMWeb study list proxy
+  /api/sync/delta:
+    post:
+      summary: Idempotent IndexedDB offline delta sync
+  /api/pharmacy/batches:
+    get:
+      summary: FIFO batch/expiry pharmacy stock
+  /api/pharmacy/narcotics:
+    get:
+      summary: Schedule H/H1 & narcotics register
+  /api/finance/invoices:
+    get:
+      summary: Invoices, TPA/MJPJAY claims & doctor share
+    post:
+      summary: Create double-entry invoice
+  /api/finance/invoices/{id}/pay-manual:
+    post:
+      summary: Record manual Cash/UPI/Card/TPA receipt
+  /api/finance/ledger:
+    get:
+      summary: Immutable double-entry ledger
+  /api/finance/razorpay/create-order:
+    post:
+      summary: Create Razorpay Route split-settlement order
+  /api/finance/tally.xml:
+    get:
+      summary: 1-click Tally Prime XML export
+  /api/finance/zoho.csv:
+    get:
+      summary: 1-click Zoho Books CSV export
+  /api/ops/canteen:
+    get:
+      summary: IPD diet sheet & canteen POS orders
+  /api/ops/contracts:
+    get:
+      summary: Outsourced Security/Housekeeping/Canteen/Laundry/BMW contracts
+  /api/ops/compliance:
+    get:
+      summary: NABH, ABDM M1-M3, NHCX, PCPNDT Form F, MTP & AMC records
+  /api/specialties/packs:
+    get:
+      summary: 10 toggleable clinical vertical packs catalog
+  /api/ai/soap-from-voice:
+    post:
+      summary: Marathi/Hindi/English AI voice note to SOAP EMR (Gemini / OpenAI)
+  /api/ai/discharge-summary:
+    post:
+      summary: 1-click AI discharge summary generator
+  /api/webhooks/whatsapp:
+    post:
+      summary: Hospital-branded WhatsApp Business Bot webhook
+  /api/mobile/consumer/locker:
+    get:
+      summary: Consumer App universal family health locker
+  /api/mobile/doctor/summary:
+    get:
+      summary: Doctor Companion App live dashboard
+  /api/mobile/field/tasks:
+    get:
+      summary: Field Ops App role-adaptive tasks
+  /api/mobile/field/sos:
+    post:
+      summary: Code Violet SOS panic alert
+  /api/pdf/sample/{kind}:
+    get:
+      summary: Pure-Go PDF 1.4 document stream
