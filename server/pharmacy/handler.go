@@ -2,9 +2,12 @@
 package pharmacy
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +22,8 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h := &handler{App: app}
 	mux.HandleFunc("GET /api/pharmacy/batches", h.listBatches)
 	mux.HandleFunc("POST /api/pharmacy/batches", h.createBatch)
+	mux.HandleFunc("GET /api/pharmacy/batches/export.csv", h.exportBatchesCSV)
+	mux.HandleFunc("POST /api/pharmacy/batches/import", h.importBatchesCSV)
 	mux.HandleFunc("GET /api/pharmacy/indents", h.listIndents)
 	mux.HandleFunc("POST /api/pharmacy/indents", h.createIndent)
 	mux.HandleFunc("GET /api/pharmacy/narcotics", h.listNarcotics)
@@ -242,4 +247,77 @@ func (h *handler) createPO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": pid, "po_number": poNo})
+}
+
+func (h *handler) exportBatchesCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT sku, drug_name, generic_name, batch_number, expiry_date::text, quantity, reorder_level, mrp_paise, schedule_class, supplier_name
+			FROM pharmacy_batches WHERE tenant_id = $1::uuid ORDER BY expiry_date ASC LIMIT 2000
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var sku, dn, gn, bn, exp, sc, sup string
+			var qty, rl int
+			var mrp int64
+			if rows.Scan(&sku, &dn, &gn, &bn, &exp, &qty, &rl, &mrp, &sc, &sup) == nil {
+				out = append(out, []string{sku, dn, gn, bn, exp, strconv.Itoa(qty), strconv.Itoa(rl), fmt.Sprintf("%.2f", float64(mrp)/100.0), sc, sup})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "pharmacy-batches.csv", []string{"SKU", "DrugName", "GenericName", "BatchNumber", "ExpiryDate", "Quantity", "ReorderLevel", "MRPINR", "ScheduleClass", "Supplier"}, out)
+}
+
+func (h *handler) importBatchesCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid multipart upload (max 5 MB CSV)")
+		return
+	}
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "missing 'file' CSV field")
+		return
+	}
+	defer f.Close()
+	records, err := csv.NewReader(f).ReadAll()
+	if err != nil || len(records) < 2 {
+		platform.WriteError(w, http.StatusBadRequest, "CSV must contain header row and at least one data row")
+		return
+	}
+	imported, skipped := 0, 0
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		for _, rec := range records[1:] {
+			if len(rec) < 6 {
+				skipped++
+				continue
+			}
+			sku, dn, bn, exp := strings.TrimSpace(rec[0]), strings.TrimSpace(rec[1]), strings.TrimSpace(rec[2]), strings.TrimSpace(rec[3])
+			qty, _ := strconv.Atoi(strings.TrimSpace(rec[4]))
+			mrp, _ := strconv.ParseFloat(strings.TrimSpace(rec[5]), 64)
+			sc := "OTC"
+			if len(rec) > 6 && strings.TrimSpace(rec[6]) != "" {
+				sc = strings.TrimSpace(rec[6])
+			}
+			_, err := tx.Exec(r.Context(), `
+				INSERT INTO pharmacy_batches (tenant_id, sku, drug_name, batch_number, expiry_date, quantity, mrp_paise, schedule_class)
+				VALUES ($1::uuid, $2, $3, $4, $5::date, $6, $7, $8)
+				ON CONFLICT (tenant_id, sku, batch_number) DO UPDATE SET quantity = pharmacy_batches.quantity + EXCLUDED.quantity
+			`, id.TenantID, sku, dn, bn, exp, qty, int64(mrp*100), sc)
+			if err != nil {
+				skipped++
+				continue
+			}
+			imported++
+		}
+		return nil
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped})
 }

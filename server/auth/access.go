@@ -13,6 +13,9 @@ func CanAccess(role, method, path string) bool {
 	if path == "/api/session" && method == http.MethodGet {
 		return role != ""
 	}
+	if path == "/api/mobile/devices" && method == http.MethodPost {
+		return role != ""
+	}
 	if strings.HasPrefix(path, "/api/tenants") {
 		return path == "/api/tenants/current" && method == http.MethodGet
 	}
@@ -68,7 +71,7 @@ func CanAccess(role, method, path string) bool {
 	case "HR":
 		return strings.HasPrefix(path, "/api/ops/contracts") ||
 			strings.HasPrefix(path, "/api/ops/compliance") ||
-			path == "/api/users" ||
+			strings.HasPrefix(path, "/api/users") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "ReferringGP":
 		return (path == "/api/clinical/patients" && method == http.MethodGet) ||

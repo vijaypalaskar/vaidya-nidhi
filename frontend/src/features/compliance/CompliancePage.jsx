@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge } from "../../components/ui.jsx";
+import { CsvExportButton } from "../../components/CsvTools.jsx";
 
 export function CompliancePage({ compliance, onRefresh, notify }) {
   const [open, setOpen] = useState(false);
@@ -23,7 +24,10 @@ export function CompliancePage({ compliance, onRefresh, notify }) {
           <h3>NABH, ABDM (M1/M2/M3 & NHCX), PCPNDT Form F & MTP</h3>
           <div className="muted" style={{ fontSize: 12 }}>Includes biomedical equipment AMC & municipal birth/death registers</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setOpen(true)}>+ Log Compliance Record</button>
+        <div className="row">
+          <CsvExportButton href="/api/ops/compliance/export.csv" label="Export CSV" />
+          <button className="btn btn-primary" onClick={() => setOpen(true)}>+ Log Compliance Record</button>
+        </div>
       </div>
       <div className="table-wrap mt-2">
         <table>

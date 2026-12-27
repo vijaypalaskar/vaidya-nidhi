@@ -19,6 +19,7 @@ const required = [
   "src/features/vendors/VendorsPage.jsx",
   "src/features/compliance/CompliancePage.jsx",
   "src/features/documents/DocumentsPage.jsx",
+  "src/features/users/UsersPage.jsx",
   "src/features/settings/IntegrationsPage.jsx",
   "src/features/specialties/SpecialtiesPage.jsx",
   "src/features/superadmin/SuperAdminPage.jsx",

@@ -1,4 +1,4 @@
-const CACHE_NAME = "vaidya-nidhi-pwa-v1";
+const CACHE_NAME = "vaidya-nidhi-pwa-v2";
 const ASSETS = ["/", "/index.html", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -7,7 +7,12 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -15,10 +20,17 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        if (res.ok && !event.request.url.includes("/assets/")) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        }
         return res;
       })
-      .catch(() => caches.match(event.request).then((m) => m || caches.match("/index.html")))
+      .catch(() => {
+        if (event.request.mode === "navigate") {
+          return caches.match("/index.html");
+        }
+        return caches.match(event.request);
+      })
   );
 });

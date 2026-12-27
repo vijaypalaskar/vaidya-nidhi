@@ -16,6 +16,7 @@ import { DocumentsPage } from "./features/documents/DocumentsPage.jsx";
 import { IntegrationsPage } from "./features/settings/IntegrationsPage.jsx";
 import { SpecialtiesPage } from "./features/specialties/SpecialtiesPage.jsx";
 import { SuperAdminPage } from "./features/superadmin/SuperAdminPage.jsx";
+import { UsersPage } from "./features/users/UsersPage.jsx";
 
 const NAV_ITEMS = [
   { id: "overview", icon: "📊" },
@@ -29,15 +30,38 @@ const NAV_ITEMS = [
   { id: "vendors", icon: "🧾" },
   { id: "compliance", icon: "🛡️" },
   { id: "documents", icon: "📁" },
+  { id: "users", icon: "👥" },
   { id: "integrations", icon: "🔌" },
   { id: "specialties", icon: "🧩" },
   { id: "superadmin", icon: "🏢" },
 ];
 
+// Mirrors server/auth/access.go so every role only sees permitted tabs.
+const ROLE_NAV_ALLOWLIST = {
+  SuperAdmin: NAV_ITEMS.map((n) => n.id),
+  HospitalAdmin: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
+  Doctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "specialties", "documents"],
+  Nurse: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "specialties", "documents"],
+  Reception: ["overview", "opd", "ipd", "billing"],
+  Pharmacist: ["overview", "pharmacy"],
+  LabTech: ["overview", "ot_lis", "specialties", "documents"],
+  Radiologist: ["overview", "ot_lis", "specialties", "documents"],
+  Billing: ["overview", "billing"],
+  HR: ["overview", "vendors", "compliance", "users"],
+  ReferringGP: ["opd"],
+  Security: ["canteen"],
+  Housekeeping: ["canteen"],
+  CanteenStaff: ["canteen"],
+  Phlebotomist: ["canteen"],
+  Patient: ["overview"],
+  Family: ["overview"],
+};
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState("overview");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [lang, setLang] = useState(loadSavedLang);
   const [theme, setTheme] = useState(() => localStorage.getItem("vn_theme") || "light");
   const [online, setOnline] = useState(navigator.onLine);
@@ -63,6 +87,7 @@ export default function App() {
   const [contracts, setContracts] = useState([]);
   const [compliance, setCompliance] = useState([]);
   const [files, setFiles] = useState([]);
+  const [users, setUsers] = useState([]);
   const [providers, setProviders] = useState([]);
   const [packs, setPacks] = useState([]);
   const [tenants, setTenants] = useState([]);
@@ -102,29 +127,34 @@ export default function App() {
     try {
       const s = await request("/api/session");
       setSession(s);
+      const allowedTabs = ROLE_NAV_ALLOWLIST[s.role] || ["overview"];
+      const allow = (tab) => allowedTabs.includes(tab);
+      const soft = (cond, path) => (cond ? request(path) : Promise.resolve([]));
+      const isPatient = ["Patient", "Family"].includes(s.role);
       const settled = await Promise.allSettled([
-        request("/api/dashboard"),
-        request("/api/clinical/patients"),
-        request("/api/clinical/opd"),
-        request("/api/clinical/wards"),
-        request("/api/clinical/admissions"),
-        request("/api/clinical/ot"),
-        request("/api/clinical/icu"),
-        request("/api/clinical/diagnostics"),
-        request("/api/pharmacy/batches"),
-        request("/api/pharmacy/indents"),
-        request("/api/pharmacy/narcotics"),
-        request("/api/pharmacy/purchase-orders"),
-        request("/api/finance/invoices"),
-        request("/api/finance/ledger"),
-        request("/api/finance/doctor-payouts"),
-        request("/api/ops/canteen"),
-        request("/api/ops/contracts"),
-        request("/api/ops/compliance"),
-        request("/api/specialties/packs"),
-        request("/api/files"),
-        request("/api/settings/providers"),
-        s.role === "SuperAdmin" ? request("/api/tenants") : Promise.resolve([]),
+        !isPatient && allow("overview") ? request("/api/dashboard") : Promise.resolve({}),
+        soft(allow("opd") || allow("doctor_emr") || allow("ipd") || allow("billing") || allow("ot_lis"), "/api/clinical/patients"),
+        soft(allow("opd") || allow("doctor_emr"), "/api/clinical/opd"),
+        soft(allow("ipd"), "/api/clinical/wards"),
+        soft(allow("ipd") || allow("ot_lis"), "/api/clinical/admissions"),
+        soft(allow("ot_lis"), "/api/clinical/ot"),
+        soft(allow("ot_lis"), "/api/clinical/icu"),
+        soft(allow("ot_lis"), "/api/clinical/diagnostics"),
+        soft(allow("pharmacy"), "/api/pharmacy/batches"),
+        soft(allow("pharmacy"), "/api/pharmacy/indents"),
+        soft(allow("pharmacy"), "/api/pharmacy/narcotics"),
+        soft(allow("pharmacy"), "/api/pharmacy/purchase-orders"),
+        soft(allow("billing"), "/api/finance/invoices"),
+        soft(allow("billing"), "/api/finance/ledger"),
+        soft(allow("billing"), "/api/finance/doctor-payouts"),
+        soft(allow("canteen"), "/api/ops/canteen"),
+        soft(allow("vendors") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","HR"].includes(s.role)), "/api/ops/contracts"),
+        soft(allow("compliance") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","HR"].includes(s.role)), "/api/ops/compliance"),
+        soft(allow("specialties") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","Doctor","Nurse","LabTech","Radiologist"].includes(s.role)), "/api/specialties/packs"),
+        soft(allow("documents"), "/api/files"),
+        soft(allow("integrations"), "/api/settings/providers"),
+        soft(s.role === "SuperAdmin", "/api/tenants"),
+        soft(["SuperAdmin", "HospitalAdmin", "HR"].includes(s.role), "/api/users"),
       ]);
       const v = (i, f) => (settled[i].status === "fulfilled" ? settled[i].value : f);
       setKpi(v(0, {}));
@@ -149,6 +179,8 @@ export default function App() {
       setFiles(v(19, []));
       setProviders(v(20, []));
       setTenants(v(21, []));
+      setUsers(v(22, []));
+      setPage((cur) => (allowedTabs.includes(cur) ? cur : allowedTabs[0]));
     } catch {
       setSession(null);
     } finally {
@@ -215,16 +247,20 @@ export default function App() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">VN</div>
-          <div>
-            <div className="brand-name">Vaidya Nidhi</div>
-            <div className="brand-sub">{session.tenant_name}</div>
+      <div className={`sidebar-backdrop ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
+      <aside className={`sidebar ${menuOpen ? "mobile-open" : ""}`}>
+        <div className="brand between">
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <div className="brand-mark">VN</div>
+            <div>
+              <div className="brand-name">Vaidya Nidhi</div>
+              <div className="brand-sub">{session.tenant_name}</div>
+            </div>
           </div>
+          <button className="btn mobile-menu-btn" type="button" onClick={() => setMenuOpen(false)}>✕</button>
         </div>
-        {NAV_ITEMS.filter((n) => n.id !== "superadmin" || session.role === "SuperAdmin").map((item) => (
-          <button key={item.id} className={`nav-btn ${page === item.id ? "active" : ""}`} onClick={() => setPage(item.id)}>
+        {NAV_ITEMS.filter((n) => (ROLE_NAV_ALLOWLIST[session.role] || []).includes(n.id)).map((item) => (
+          <button key={item.id} className={`nav-btn ${page === item.id ? "active" : ""}`} onClick={() => { setPage(item.id); setMenuOpen(false); }}>
             <span>{item.icon}</span>
             <span>{t(lang, item.id)}</span>
           </button>
@@ -238,9 +274,12 @@ export default function App() {
 
       <div className="main">
         <header className="topbar">
-          <div>
-            <h2>{t(lang, page)}</h2>
-            <div className="muted" style={{ fontSize: 12 }}>PostgreSQL RLS · Tenant: {session.tenant_slug}</div>
+          <div className="row">
+            <button className="btn mobile-menu-btn" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
+            <div>
+              <h2>{t(lang, page)}</h2>
+              <div className="muted" style={{ fontSize: 12 }}>PostgreSQL RLS · {session.tenant_slug}</div>
+            </div>
           </div>
           <div className="row">
             <span className={`badge ${online ? "badge-ok" : "badge-warn"}`}>
@@ -257,29 +296,36 @@ export default function App() {
         </header>
 
         <main className="content">
-          {page === "overview" && (
+          {["Patient", "Family"].includes(session.role) && page === "overview" && (
+            <div className="card">
+              <h3>Consumer Health Locker ({session.role})</h3>
+              <p className="muted mt-1">Signed in as <strong>{session.full_name}</strong>. Use the Vaidya Nidhi Consumer Flutter App (<code>main_consumer.dart</code>) for your universal Health Locker, QR Hospital Mode, ABHA cards, and reminders.</p>
+              <a className="btn btn-primary mt-2" style={{ display: "inline-block" }} href="/api/pdf/sample/health-locker" target="_blank" rel="noreferrer">📄 Download Sample Health Summary PDF</a>
+            </div>
+          )}
+          {!["Patient", "Family"].includes(session.role) && page === "overview" && (
             <>
               <div className="grid grid-4">
-                <KPI label="Total Patients (UHID)" value={kpi.total_patients ?? 0} sub="ABHA-linked directory" />
-                <KPI label="OPD Today / Waiting" value={`${kpi.opd_today ?? 0} / ${kpi.opd_waiting ?? 0}`} sub="Redis live token queue" />
-                <KPI label="IPD Occupied Beds" value={`${kpi.beds_occupied ?? 0} / ${kpi.beds_total ?? 0}`} sub={`${admissions.length} active admissions`} />
-                <KPI label="Collected Revenue" value={`₹${Number(kpi.revenue_inr || 0).toLocaleString("en-IN")}`} sub="Razorpay Route + Ledger" />
+                <KPI label={t(lang, "kpi_patients")} value={kpi.total_patients ?? 0} sub={t(lang, "kpi_patients_sub")} />
+                <KPI label={t(lang, "kpi_opd")} value={`${kpi.opd_today ?? 0} / ${kpi.opd_waiting ?? 0}`} sub={t(lang, "kpi_opd_sub")} />
+                <KPI label={t(lang, "kpi_ipd")} value={`${kpi.beds_occupied ?? 0} / ${kpi.beds_total ?? 0}`} sub={`${admissions.length} ${t(lang, "kpi_ipd_sub")}`} />
+                <KPI label={t(lang, "kpi_revenue")} value={`₹${Number(kpi.revenue_inr || 0).toLocaleString("en-IN")}`} sub={t(lang, "kpi_revenue_sub")} />
               </div>
               <div className="grid grid-2 mt-3">
                 <div className="card">
-                  <h3>2-Line Embeddable Hospital Website Widget</h3>
-                  <p className="muted mt-1">Paste on <code>https://endoworldhospital.com</code> or any tenant domain:</p>
-                  <pre style={{ background: "var(--surface-subtle)", padding: 12, borderRadius: 8, overflow: "auto", fontSize: 12 }}>
+                  <h3>{t(lang, "widget_title")}</h3>
+                  <p className="muted mt-1">{t(lang, "widget_desc")}</p>
+                  <pre className="code-wrap">
 {`<script src="${window.location.origin}/widgets/vaidya-widget.js" data-hospital="${session.tenant_slug}"></script>
 <button data-vaidya-book>Book OPD Appointment</button>`}
                   </pre>
                   <div className="row mt-2">
-                    <button className="btn btn-primary" onClick={() => setPage("specialties")}>Open 10 Specialty Packs</button>
-                    <a className="btn" href="/api/docs" target="_blank" rel="noreferrer">OpenAPI 3.0 Docs</a>
+                    <button className="btn btn-primary" onClick={() => setPage("specialties")}>{t(lang, "open_specialties")}</button>
+                    <a className="btn" href="/api/docs" target="_blank" rel="noreferrer">{t(lang, "openapi_docs")}</a>
                   </div>
                 </div>
                 <div className="card">
-                  <h3>Enabled Specialty Packs ({packs.filter((p) => p.enabled).length} / {packs.length})</h3>
+                  <h3>{t(lang, "enabled_packs")} ({packs.filter((p) => p.enabled).length} / {packs.length})</h3>
                   <div className="row mt-2">
                     {packs.filter((p) => p.enabled).map((p) => <span key={p.key} className="badge badge-brand">{p.name}</span>)}
                     {packs.filter((p) => p.enabled).length === 0 && <span className="muted">Toggle packs under 10 Specialty Packs.</span>}
@@ -302,6 +348,7 @@ export default function App() {
           {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
           {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
           {page === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
+          {page === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
           {page === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
           {page === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
           {page === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}

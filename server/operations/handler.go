@@ -3,7 +3,9 @@ package operations
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,9 +22,11 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("POST /api/ops/canteen", h.createCanteenOrder)
 	mux.HandleFunc("POST /api/ops/canteen/{id}/deliver", h.confirmMealQR)
 	mux.HandleFunc("GET /api/ops/contracts", h.listContracts)
+	mux.HandleFunc("GET /api/ops/contracts/export.csv", h.exportContractsCSV)
 	mux.HandleFunc("POST /api/ops/contracts", h.createContract)
 	mux.HandleFunc("POST /api/ops/contracts/{id}/attendance", h.recordAttendance)
 	mux.HandleFunc("GET /api/ops/compliance", h.listCompliance)
+	mux.HandleFunc("GET /api/ops/compliance/export.csv", h.exportComplianceCSV)
 	mux.HandleFunc("POST /api/ops/compliance", h.createCompliance)
 }
 
@@ -257,4 +261,54 @@ func (h *handler) createCompliance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": cid})
+}
+
+func (h *handler) exportContractsCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT service_type, vendor_name, contact_phone, contract_monthly_paise, headcount_required,
+			       penalty_per_shortfall_paise, pf_esic_verified, police_verified_count, COALESCE(valid_until::text,''), status
+			FROM outsourced_contracts WHERE tenant_id = $1::uuid ORDER BY service_type, vendor_name
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var stype, vname, ph, vu, st string
+			var mo, pen int64
+			var hc, pol int
+			var pf bool
+			if rows.Scan(&stype, &vname, &ph, &mo, &hc, &pen, &pf, &pol, &vu, &st) == nil {
+				out = append(out, []string{stype, vname, ph, fmt.Sprintf("%.2f", float64(mo)/100.0), strconv.Itoa(hc), fmt.Sprintf("%.2f", float64(pen)/100.0), strconv.FormatBool(pf), strconv.Itoa(pol), vu, st})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "outsourced-contracts.csv", []string{"ServiceType", "Vendor", "Phone", "MonthlyINR", "HeadcountReq", "PenaltyPerHeadINR", "PF_ESIC_Verified", "PoliceVerifiedCount", "ValidUntil", "Status"}, out)
+}
+
+func (h *handler) exportComplianceCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT record_kind, reference_no, title, COALESCE(due_date::text,''), status, created_by
+			FROM compliance_records WHERE tenant_id = $1::uuid ORDER BY created_at DESC LIMIT 2000
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var rk, ref, title, due, st, cb string
+			if rows.Scan(&rk, &ref, &title, &due, &st, &cb) == nil {
+				out = append(out, []string{rk, ref, title, due, st, cb})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "compliance-records.csv", []string{"RecordKind", "ReferenceNo", "Title", "DueDate", "Status", "CreatedBy"}, out)
 }
