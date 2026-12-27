@@ -107,6 +107,17 @@ class ApiClient {
     return res.body.isEmpty ? {} : jsonDecode(res.body);
   }
 
+  Future<dynamic> delete(String path, {required String token}) async {
+    final res = await _client.delete(
+      Uri.parse('$baseUrl$path'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (res.statusCode >= 300) {
+      throw Exception('DELETE $path failed (${res.statusCode})');
+    }
+    return res.body.isEmpty ? {} : jsonDecode(res.body);
+  }
+
   Future<void> clear() async {
     await _storage.delete(key: 'vn_token');
     await _storage.delete(key: 'vn_refresh');

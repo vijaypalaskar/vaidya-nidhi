@@ -807,6 +807,41 @@ BEGIN
 END $$;
 `,
 	},
+	{
+		version: 10,
+		name:    "phase3_claims_care_items",
+		sql: `
+-- Split-billing & MJPJAY/TPA claim pipeline columns on invoices
+ALTER TABLE invoices
+    ADD COLUMN IF NOT EXISTS patient_share_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS payer_share_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS claim_stage TEXT NOT NULL DEFAULT 'None'
+        CHECK (claim_stage IN ('None','PreAuth','Query','Approved','Settled','Rejected')),
+    ADD COLUMN IF NOT EXISTS preauth_no TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS claim_notes TEXT NOT NULL DEFAULT '';
+
+-- Live Consumer App care items (Vaccination Tracker, Pill Reminders, Family ABHA Cards)
+CREATE TABLE IF NOT EXISTS consumer_care_items (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    owner_username TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('Vaccine','PillReminder','ABHACard')),
+    member_name TEXT NOT NULL DEFAULT 'Self',
+    title TEXT NOT NULL,
+    schedule_info TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Due','Completed')),
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE consumer_care_items ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON consumer_care_items;
+CREATE POLICY tenant_isolation ON consumer_care_items
+    USING (NULLIF(current_setting('app.tenant_id', true), '') IS NULL OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON consumer_care_items TO vaidya_app;
+GRANT USAGE, SELECT ON SEQUENCE consumer_care_items_id_seq TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

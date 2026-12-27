@@ -212,3 +212,25 @@ paths:
       summary: List automated WhatsApp/follow-up reminder queue
     post:
       summary: Queue automated reminder (Vaccine / IVFScan / FollowUp / AMCExpiry)
+  /api/tenants/migrate-legacy/upload:
+    post:
+      summary: Real Palash/Legacy SQL & CSV patient dump importer (supports dry_run)
+  /api/public/hospitals/{slug}/report-otp:
+    post:
+      summary: Request OTP challenge for public patient report portal (bcrypt hashed)
+  /api/clinical/diagnostics/analyzer-ingest:
+    post:
+      summary: HL7 v2 (ORU^R01/OBX) and ASTM E1394 (R|) automated lab analyzer ingestion
+  /api/finance/invoices/{id}/claim-stage:
+    patch:
+      summary: Update Split-Bill shares & TPA/MJPJAY claim stage (auto-posts ledger on Settled)
+  /api/mobile/consumer/care-items:
+    get:
+      summary: List Consumer App live Vaccination Tracker, Pill Reminders & Family ABHA Cards
+    post:
+      summary: Create Consumer App care tracker item
+  /api/mobile/consumer/care-items/{id}:
+    patch:
+      summary: Update Consumer App care tracker status/schedule
+    delete:
+      summary: Delete Consumer App care tracker item

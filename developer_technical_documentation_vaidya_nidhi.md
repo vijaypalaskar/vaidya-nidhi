@@ -97,6 +97,7 @@ Migrations run automatically and transactionally on API startup, recorded in `sc
 | `v7` | `phase2_roles_checklists_ops_partner_mode` | `role_permissions`, `nursing_vitals`, `mar_entries`, `biomedical_assets`, `helpdesk_tickets`, `hospital_notices`, `alert_policies`, `expense_vouchers`, `reminder_schedules` + RLS; `tenants.tenant_type`/`parent_tenant_id`/`drug_license_no`; 30-role `user_accounts` CHECK; `otp_challenges.attempts`; `ipd_admissions.admit_checklist`/`discharge_checklist`; `ot_schedules.who_checklist` |
 | `v8` | `non_superuser_vaidya_app_role` | Creates dedicated `vaidya_app` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`) runtime role and grants table/sequence/default privileges |
 | `v9` | `safe_rls_nullif_policies` | Replaces all `tenant_isolation` policies with `NULLIF(current_setting('app.tenant_id', true), '')::uuid` so pooled non-superuser connections never hit `SQLSTATE 22P02` |
+| `v10` | `phase3_claims_care_items` | Split-bill & MJPJAY/TPA claim pipeline columns on `invoices` (`patient_share_paise`, `payer_share_paise`, `claim_stage`, `preauth_no`, `claim_notes`); `consumer_care_items` (live Vaccine/Pill/ABHA trackers) + RLS |
 
 **How True RLS Isolation Works (`strict_rls: true`):**  
 The API connects migrations using the owner pool (`DATABASE_URL`), while runtime HTTP handlers execute on the dedicated non-superuser pool (`APP_DATABASE_URL` → `vaidya_app`, `NOBYPASSRLS`). Every tenant-scoped handler executes inside `platform.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error { ... })`, which issues:

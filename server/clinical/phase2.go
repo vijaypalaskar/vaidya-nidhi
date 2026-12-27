@@ -21,6 +21,7 @@ func RegisterPhase2Routes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("POST /api/clinical/admissions/{id}/vitals", h.recordNursingVitals)
 	mux.HandleFunc("POST /api/clinical/admissions/{id}/mar", h.recordMAR)
 	mux.HandleFunc("PATCH /api/clinical/ot/{id}/who-checklist", h.updateWHOChecklist)
+	mux.HandleFunc("POST /api/clinical/diagnostics/analyzer-ingest", h.analyzerIngest)
 	mux.HandleFunc("GET /api/events/stream", h.sseStream)
 }
 
@@ -248,7 +249,7 @@ func (h *handler) updateWHOChecklist(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": oid, "saved": true})
 }
 
-// sseStream pushes lightweight live heartbeat / refresh ticks to TV Queue & Bed Map screens.
+// sseStream fans out live Redis Pub/Sub queue:<tenant_id> events (plus 15s keepalive ticks) to TV Queue & Bed Map screens.
 func (h *handler) sseStream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -259,14 +260,32 @@ func (h *handler) sseStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	fmt.Fprintf(w, "event: connected\ndata: {\"tenant\":\"%s\"}\n\n", id.TenantSlug)
+	w.Header().Set("X-Accel-Buffering", "no")
+	fmt.Fprintf(w, "event: connected\ndata: {\"tenant\":\"%s\",\"pubsub\":%t}\n\n", id.TenantSlug, h.Redis != nil)
 	flusher.Flush()
+
+	msgs := make(chan string, 16)
+	if h.Redis != nil {
+		channel := "queue:" + id.TenantID
+		go func() {
+			_ = h.Redis.Subscribe(r.Context(), channel, func(payload string) {
+				select {
+				case msgs <- payload:
+				default:
+				}
+			})
+		}()
+	}
+
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case payload := <-msgs:
+			fmt.Fprintf(w, "event: update\ndata: %s\n\n", payload)
+			flusher.Flush()
 		case t := <-ticker.C:
 			fmt.Fprintf(w, "event: tick\ndata: {\"at\":\"%s\"}\n\n", t.UTC().Format(time.RFC3339))
 			flusher.Flush()

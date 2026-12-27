@@ -144,6 +144,13 @@ export default function App() {
     const es = new EventSource("/api/events/stream");
     es.addEventListener("connected", () => setSseLive(true));
     es.addEventListener("tick", () => setSseLive(true));
+    es.addEventListener("update", (ev) => {
+      setSseLive(true);
+      try {
+        const msg = JSON.parse(ev.data || "{}");
+        if (msg.event) notify(`Live update: ${msg.event.replaceAll("_", " ")}`);
+      } catch {}
+    });
     es.onerror = () => setSseLive(false);
     return () => es.close();
   }, [session?.username]);

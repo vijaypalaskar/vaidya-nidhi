@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
 import 'core/fcm_service.dart';
+import 'core/payment_service.dart';
 import 'core/shared_login.dart';
 
 void main() => runApp(const ConsumerPlatformApp());
@@ -59,13 +60,29 @@ class _ConsumerHome extends StatefulWidget {
 class _ConsumerHomeState extends State<_ConsumerHome> {
   int _tab = 0;
   List<dynamic> _locker = [];
+  List<dynamic> _careItems = [];
   String _qrHospital = 'Scan reception QR to lock into Endoworld / Khandagle live queue.';
+  PaymentService? _payments;
 
   @override
   void initState() {
     super.initState();
     _load();
     FcmService.initAndRegister(api: widget.api, token: widget.session.token, appFlavor: 'consumer');
+    _payments = PaymentService(
+      onSuccess: (r) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payment successful: ${r.paymentId}')));
+      },
+      onError: (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payment cancelled/failed: ${e.message}')));
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _payments?.dispose();
+    super.dispose();
   }
 
   Future<void> _openLiveScanner() async {
@@ -102,6 +119,57 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
       final data = await widget.api.get('/api/mobile/consumer/locker', token: widget.session.token);
       if (mounted) setState(() => _locker = data as List<dynamic>);
     } catch (_) {}
+    try {
+      final care = await widget.api.get('/api/mobile/consumer/care-items', token: widget.session.token);
+      if (mounted) setState(() => _careItems = care as List<dynamic>);
+    } catch (_) {}
+  }
+
+  Future<void> _addCareItemDialog(String kind) async {
+    final titleCtrl = TextEditingController();
+    final memberCtrl = TextEditingController(text: 'Self');
+    final schedCtrl = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Add $kind'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: memberCtrl, decoration: const InputDecoration(labelText: 'Family Member')),
+            TextField(controller: titleCtrl, decoration: InputDecoration(labelText: kind == 'ABHACard' ? 'ABHA Number' : 'Title')),
+            TextField(controller: schedCtrl, decoration: InputDecoration(labelText: kind == 'PillReminder' ? 'Schedule (e.g. 8 AM / 8 PM)' : 'Notes / Due Date')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true && titleCtrl.text.trim().isNotEmpty) {
+      await widget.api.post(
+        '/api/mobile/consumer/care-items',
+        {
+          'kind': kind,
+          'member_name': memberCtrl.text.trim(),
+          'title': titleCtrl.text.trim(),
+          'schedule_info': schedCtrl.text.trim(),
+        },
+        token: widget.session.token,
+      );
+      _load();
+    }
+  }
+
+  Future<void> _completeCareItem(dynamic id) async {
+    await widget.api.patch('/api/mobile/consumer/care-items/$id', {'status': 'Completed'}, token: widget.session.token);
+    _load();
+  }
+
+  Future<void> _deleteCareItem(dynamic id) async {
+    await widget.api.delete('/api/mobile/consumer/care-items/$id', token: widget.session.token);
+    _load();
   }
 
   Future<void> _simulateQR(String slug) async {
@@ -176,13 +244,69 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
           ],
         ),
       ),
-      ListView(
-        padding: const EdgeInsets.all(16),
-        children: const [
-          Card(child: ListTile(leading: Icon(Icons.vaccines), title: Text('Vaccination Tracker'), subtitle: Text('Next reminder synced via WhatsApp Bot'))),
-          Card(child: ListTile(leading: Icon(Icons.medication), title: Text('Pill Reminders'), subtitle: Text('Daily morning/evening dose alerts via FCM'))),
-          Card(child: ListTile(leading: Icon(Icons.badge_outlined), title: Text('Family ABHA Cards'), subtitle: Text('Consent-based ABDM M1/M2/M3 sharing'))),
-        ],
+      RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                Expanded(child: FilledButton.icon(onPressed: () => _addCareItemDialog('Vaccine'), icon: const Icon(Icons.vaccines), label: const Text('Vaccine'))),
+                const SizedBox(width: 6),
+                Expanded(child: FilledButton.tonalIcon(onPressed: () => _addCareItemDialog('PillReminder'), icon: const Icon(Icons.medication), label: const Text('Pill'))),
+                const SizedBox(width: 6),
+                Expanded(child: OutlinedButton.icon(onPressed: () => _addCareItemDialog('ABHACard'), icon: const Icon(Icons.badge_outlined), label: const Text('ABHA'))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_careItems.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No care trackers yet. Tap Vaccine, Pill, or ABHA above to store synced family records.'),
+                ),
+              ),
+            for (final c in _careItems)
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    c['kind'] == 'Vaccine'
+                        ? Icons.vaccines
+                        : c['kind'] == 'PillReminder'
+                            ? Icons.medication
+                            : Icons.badge_outlined,
+                    color: c['status'] == 'Completed' ? Colors.green : AppTheme.teal,
+                  ),
+                  title: Text('${c['title']} (${c['member_name']})'),
+                  subtitle: Text('${c['kind']} · ${c['schedule_info']} · ${c['status']}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (c['status'] != 'Completed')
+                        IconButton(icon: const Icon(Icons.check_circle_outline), onPressed: () => _completeCareItem(c['id'])),
+                      IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _deleteCareItem(c['id'])),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.payment, color: AppTheme.teal),
+                title: const Text('Quick Consultation Payment'),
+                subtitle: const Text('Razorpay Route direct bank settlement'),
+                trailing: FilledButton(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Create an OPD invoice via Reception/Booking to launch live Razorpay Route order.')),
+                    );
+                  },
+                  child: const Text('Pay'),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ];
 

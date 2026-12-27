@@ -9,10 +9,43 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
   const [payTarget, setPayTarget] = useState(null);
   const [payAmount, setPayAmount] = useState("");
   const [payMode, setPayMode] = useState("UPI");
+  const [claimTarget, setClaimTarget] = useState(null);
+  const [claimForm, setClaimForm] = useState({ claim_stage: "PreAuth", preauth_no: "", claim_notes: "", tpa_name: "", patient_share_inr: 0, payer_share_inr: 0 });
   const [form, setForm] = useState({
     patient_id: "", department: "OPD", subtotal_inr: 1500, gst_inr: 75,
-    discount_inr: 0, payer_type: "Self", tpa_name: "", doctor_username: "dr.deshmukh", doctor_share_pct: 30,
+    discount_inr: 0, payer_type: "Self", tpa_name: "", patient_share_inr: 0, payer_share_inr: 0,
+    doctor_username: "dr.deshmukh", doctor_share_pct: 30,
   });
+
+  function openClaim(inv) {
+    setClaimTarget(inv);
+    setClaimForm({
+      claim_stage: inv.claim_stage && inv.claim_stage !== "None" ? inv.claim_stage : "PreAuth",
+      preauth_no: inv.preauth_no || "",
+      claim_notes: inv.claim_notes || "",
+      tpa_name: inv.tpa_name || "",
+      patient_share_inr: inv.patient_share_inr || 0,
+      payer_share_inr: inv.payer_share_inr || inv.total_inr || 0,
+    });
+  }
+
+  async function submitClaim(e) {
+    e.preventDefault();
+    if (!claimTarget) return;
+    try {
+      await request(`/api/finance/invoices/${claimTarget.id}/claim-stage`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...claimForm,
+          patient_share_inr: Number(claimForm.patient_share_inr || 0),
+          payer_share_inr: Number(claimForm.payer_share_inr || 0),
+        }),
+      });
+      notify(`Claim ${claimTarget.invoice_number} → ${claimForm.claim_stage}`);
+      setClaimTarget(null);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
 
   async function createInvoice(e) {
     e.preventDefault();
@@ -25,6 +58,8 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
           subtotal_inr: Number(form.subtotal_inr),
           gst_inr: Number(form.gst_inr),
           discount_inr: Number(form.discount_inr),
+          patient_share_inr: Number(form.patient_share_inr || 0),
+          payer_share_inr: Number(form.payer_share_inr || 0),
           doctor_share_pct: Number(form.doctor_share_pct),
           line_items: [{ label: `${form.department} Consultation / Package`, amount: Number(form.subtotal_inr) }],
         }),
@@ -86,6 +121,7 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
           { id: "invoices", label: `Invoices & TPA (${invoices.length})` },
+          { id: "claims", label: `Split-Bill & MJPJAY (${invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).length})` },
           { id: "ledger", label: `Immutable Ledger (${ledger.length})` },
           { id: "payouts", label: `Doctor Payouts (${payouts.length})` },
         ]} />
@@ -125,6 +161,31 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === "claims" && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Invoice</th><th>Patient</th><th>Scheme / TPA</th><th>Pre-Auth #</th><th>Patient Share</th><th>Payer Share</th><th>Claim Stage</th><th>Action</th></tr></thead>
+            <tbody>
+              {invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).map((i) => (
+                <tr key={i.id}>
+                  <td><strong>{i.invoice_number}</strong></td>
+                  <td>{i.patient_name}</td>
+                  <td>{i.payer_type}{i.tpa_name ? ` · ${i.tpa_name}` : ""}</td>
+                  <td>{i.preauth_no || "-"}</td>
+                  <td>₹{Number(i.patient_share_inr || 0).toLocaleString("en-IN")}</td>
+                  <td>₹{Number(i.payer_share_inr || 0).toLocaleString("en-IN")}</td>
+                  <td><StatusBadge status={i.claim_stage || "PreAuth"} /></td>
+                  <td><button className="btn btn-primary" onClick={() => openClaim(i)}>Update Stage</button></td>
+                </tr>
+              ))}
+              {invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).length === 0 && (
+                <tr><td colSpan={8} className="muted">No TPA / MJPJAY / Split-Bill claims yet. Create an invoice with Payer Type TPA, MJPJAY, or Split.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -185,8 +246,36 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
             <Field label="Doctor Username"><input className="input" value={form.doctor_username} onChange={(e) => setForm({ ...form, doctor_username: e.target.value })} /></Field>
             <Field label="Doctor Share %"><input className="input" type="number" value={form.doctor_share_pct} onChange={(e) => setForm({ ...form, doctor_share_pct: e.target.value })} /></Field>
           </div>
-          {form.payer_type === "TPA" && <Field label="TPA / Insurer Name"><input className="input" value={form.tpa_name} onChange={(e) => setForm({ ...form, tpa_name: e.target.value })} /></Field>}
+          {["TPA", "MJPJAY", "Split"].includes(form.payer_type) && (
+            <>
+              <Field label="TPA / Scheme / Insurer Name"><input className="input" value={form.tpa_name} onChange={(e) => setForm({ ...form, tpa_name: e.target.value })} placeholder="Star Health / MJPJAY" /></Field>
+              <div className="grid grid-2" style={{ gap: 10 }}>
+                <Field label="Patient Share (₹)"><input className="input" type="number" value={form.patient_share_inr} onChange={(e) => setForm({ ...form, patient_share_inr: e.target.value })} /></Field>
+                <Field label="Payer / TPA Share (₹)"><input className="input" type="number" value={form.payer_share_inr} onChange={(e) => setForm({ ...form, payer_share_inr: e.target.value })} /></Field>
+              </div>
+            </>
+          )}
           <button className="btn btn-primary" type="submit">Post Invoice & Ledger Entry</button>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(claimTarget)} title={`Claim Pipeline: ${claimTarget?.invoice_number || ""}`} onClose={() => setClaimTarget(null)}>
+        <form onSubmit={submitClaim} className="grid" style={{ gap: 10 }}>
+          <Field label="Claim Stage">
+            <select className="input" value={claimForm.claim_stage} onChange={(e) => setClaimForm({ ...claimForm, claim_stage: e.target.value })}>
+              <option>PreAuth</option><option>Query</option><option>Approved</option><option>Settled</option><option>Rejected</option>
+            </select>
+          </Field>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="TPA / Insurer"><input className="input" value={claimForm.tpa_name} onChange={(e) => setClaimForm({ ...claimForm, tpa_name: e.target.value })} /></Field>
+            <Field label="Pre-Auth Reference #"><input className="input" value={claimForm.preauth_no} onChange={(e) => setClaimForm({ ...claimForm, preauth_no: e.target.value })} placeholder="PA-2026-0091" /></Field>
+          </div>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Patient Split Share (₹)"><input className="input" type="number" value={claimForm.patient_share_inr} onChange={(e) => setClaimForm({ ...claimForm, patient_share_inr: e.target.value })} /></Field>
+            <Field label="Payer / MJPJAY Share (₹)"><input className="input" type="number" value={claimForm.payer_share_inr} onChange={(e) => setClaimForm({ ...claimForm, payer_share_inr: e.target.value })} /></Field>
+          </div>
+          <Field label="Query / Settlement Notes"><textarea className="input" rows={2} value={claimForm.claim_notes} onChange={(e) => setClaimForm({ ...claimForm, claim_notes: e.target.value })} /></Field>
+          <button className="btn btn-primary" type="submit">Save Claim Stage (Auto-posts Ledger on Settled)</button>
         </form>
       </Modal>
 
