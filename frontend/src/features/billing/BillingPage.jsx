@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { CsvExportButton } from "../../components/CsvTools.jsx";
 
-export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, notify }) {
-  const [tab, setTab] = useState("invoices");
+export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "invoices");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [invOpen, setInvOpen] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
   const [payAmount, setPayAmount] = useState("");
@@ -119,12 +120,14 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
   return (
     <div className="card">
       <div className="between">
+        {!forcedTab ? (
         <Tabs active={tab} onChange={setTab} items={[
           { id: "invoices", label: `Bills & Insurance (${invoices.length})` },
           { id: "claims", label: `Insurance Claims (${invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).length})` },
           { id: "ledger", label: `Accounts Book (${ledger.length})` },
           { id: "payouts", label: `Doctor Share (${payouts.length})` },
         ]} />
+        ) : <div className="muted" style={{ fontSize: 13 }}>Billing, Claims & Accounts</div>}
         <div className="row">
           <CsvExportButton href="/api/finance/invoices/export.csv" label="Invoices CSV" />
           <a className="btn" href="/api/finance/tally.xml">⬇ Tally XML</a>

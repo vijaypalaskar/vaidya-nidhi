@@ -234,3 +234,102 @@ paths:
       summary: Update Consumer App care tracker status/schedule
     delete:
       summary: Delete Consumer App care tracker item
+  /api/hr/settings:
+    get:
+      summary: Fetch Separate vs Combined payroll modes & global statutory formulas
+    put:
+      summary: Update HR payroll unit modes & global formula defaults
+  /api/hr/dashboard:
+    get:
+      summary: HR headcount, attendance, leaves, expiring docs & payroll KPIs
+  /api/hr/employees:
+    get:
+      summary: List unified staff directory (unit/department/search filters)
+    post:
+      summary: Create employee (auto-syncs Canteen unit with canteen_staff)
+  /api/hr/employees/{id}:
+    patch:
+      summary: Update employee bank details, salary structure & statutory overrides
+    delete:
+      summary: Deactivate employee (mirrors to canteen_staff if linked)
+  /api/hr/attendance:
+    get:
+      summary: Daily attendance roster for date & unit
+  /api/hr/attendance/bulk:
+    post:
+      summary: Bulk save daily attendance (late marks, night duty, double-shift 16h, OT)
+  /api/hr/attendance/monthly:
+    get:
+      summary: Monthly 1-31 attendance calendar matrix
+  /api/hr/attendance/import-biometric:
+    post:
+      summary: Import biometric CSV (auto half-day, OT & double-shift)
+  /api/hr/attendance/export.csv:
+    get:
+      summary: Export monthly attendance CSV
+  /api/hr/biometric/punches:
+    get:
+      summary: List raw ADMS/CSV biometric punches
+  /api/webhooks/biometric:
+    post:
+      summary: Public eSSL/ZKTeco/BioMax ADMS push webhook
+  /api/hr/payroll/generate-bulk:
+    post:
+      summary: Formula-driven bulk payroll generation (PF/ESIC/PT/TDS 194J/Night/OT/EMI)
+  /api/hr/payroll:
+    get:
+      summary: List payroll slips for month & unit
+  /api/hr/payroll/{id}/status:
+    patch:
+      summary: Approve/Lock or mark Paid (decrements advance/loan balance once)
+  /api/hr/payroll/{id}/unlock:
+    post:
+      summary: Admin-only unlock with mandatory audit reason
+  /api/hr/payroll/{id}/send-slip:
+    post:
+      summary: Queue WhatsApp/Email salary slip delivery
+  /api/hr/payroll/{id}/slip-pdf:
+    get:
+      summary: Pure-Go PDF salary slip download
+  /api/hr/payroll/export.csv:
+    get:
+      summary: Bank NEFT salary transfer CSV export
+  /api/hr/statutory/pf-ecr.txt:
+    get:
+      summary: EPFO PF ECR #~# export
+  /api/hr/statutory/esic.csv:
+    get:
+      summary: ESIC monthly contribution CSV export
+  /api/hr/statutory/pt-form3.csv:
+    get:
+      summary: Maharashtra PT Form III CSV export
+  /api/hr/statutory/form16.csv:
+    get:
+      summary: Annual Form 16 & TDS 194J summary CSV
+  /api/hr/advances:
+    get:
+      summary: List staff advances & loan EMIs
+    post:
+      summary: Create advance or loan EMI record
+  /api/hr/documents:
+    get:
+      summary: List staff documents/licenses with 30-day expiry alerts
+    post:
+      summary: Track employee document or vaccination record
+  /api/hr/ff-settlements:
+    get:
+      summary: List bonuses, gratuity, leave encashment & F&F settlements
+    post:
+      summary: Create bonus or Full-and-Final settlement
+  /api/hr/me/attendance:
+    get:
+      summary: Self-service My Attendance for all staff roles
+  /api/hr/me/slips:
+    get:
+      summary: Self-service My Salary Slips for all staff roles
+  /api/hr/me/documents:
+    get:
+      summary: Self-service My Documents for all staff roles
+  /api/hr/me/leaves:
+    get:
+      summary: Self-service My Leave history for all staff roles

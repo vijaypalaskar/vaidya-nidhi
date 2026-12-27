@@ -9,8 +9,9 @@ const CHANNEL_LABELS = {
   WhatsAppRoom: "Room Order",
 };
 
-export function CanteenPage({ canteen, onRefresh, notify }) {
-  const [tab, setTab] = useState("orders");
+export function CanteenPage({ canteen, onRefresh, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "orders");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [orderFilter, setOrderFilter] = useState("all");
   const [summary, setSummary] = useState({ today_inr: 0, today_orders: 0, monthly_inr: 0, monthly_orders: 0, yearly_inr: 0, yearly_orders: 0, low_stock_items: 0, staff_present: 0 });
   const [menu, setMenu] = useState([]);
@@ -164,6 +165,7 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
 
       <div className="card">
         <div className="between">
+          {!forcedTab ? (
           <Tabs active={tab} onChange={setTab} items={[
             { id: "orders", label: `Orders (${canteen.length})` },
             { id: "menu", label: `Menu & Rates (${menu.length})` },
@@ -173,6 +175,7 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
             { id: "diet_sheet", label: `Ward Diet Sheet (${dietSheet.length})` },
             { id: "collections", label: "Collections & Profit" },
           ]} />
+          ) : <div className="muted" style={{ fontSize: 13 }}>Canteen Operations</div>}
           <div className="row">
             {tab === "orders" && <button className="btn btn-primary" onClick={() => setOrderOpen(true)}>+ New Meal Order</button>}
             {tab === "menu" && <button className="btn btn-primary" onClick={() => setMenuOpen(true)}>+ Add Dish</button>}

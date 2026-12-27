@@ -1248,6 +1248,194 @@ END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
 `,
 	},
+	{
+		version: 13,
+		name:    "hr_payroll_multipage_all_enhancements",
+		sql: `
+-- Per-tenant Hospital Admin Payroll Settings (Separate vs Combined + Global Formula Rules)
+CREATE TABLE IF NOT EXISTS hr_payroll_settings (
+    tenant_id UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+    canteen_mode TEXT NOT NULL DEFAULT 'separate' CHECK (canteen_mode IN ('separate','combined')),
+    pathology_mode TEXT NOT NULL DEFAULT 'separate' CHECK (pathology_mode IN ('separate','combined')),
+    pharmacy_mode TEXT NOT NULL DEFAULT 'separate' CHECK (pharmacy_mode IN ('separate','combined')),
+    pf_rate_pct NUMERIC(5,2) NOT NULL DEFAULT 12.00,
+    esic_rate_pct NUMERIC(5,2) NOT NULL DEFAULT 0.75,
+    esic_gross_ceiling_paise BIGINT NOT NULL DEFAULT 2100000,
+    pt_amount_paise BIGINT NOT NULL DEFAULT 20000,
+    pt_min_gross_paise BIGINT NOT NULL DEFAULT 1000000,
+    ot_multiplier NUMERIC(4,2) NOT NULL DEFAULT 1.50,
+    standard_work_hours NUMERIC(4,2) NOT NULL DEFAULT 8.00,
+    grace_minutes INT NOT NULL DEFAULT 15,
+    late_marks_per_half_day INT NOT NULL DEFAULT 3,
+    night_allowance_paise BIGINT NOT NULL DEFAULT 20000,
+    tds_doctor_pct NUMERIC(5,2) NOT NULL DEFAULT 10.00,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Unified Employee Master covering Doctors, RMOs, Sisters, Brothers, OT Sisters/Brothers,
+-- Pathology, Radiology, Pharmacy/Medical, Canteen, Billing, Front Office, Security & Housekeeping
+CREATE TABLE IF NOT EXISTS staff_employees (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_code TEXT NOT NULL,
+    biometric_id TEXT NOT NULL DEFAULT '',
+    username TEXT NOT NULL DEFAULT '',
+    full_name TEXT NOT NULL,
+    payroll_unit TEXT NOT NULL DEFAULT 'Hospital' CHECK (payroll_unit IN ('Hospital','Canteen','Pathology','Pharmacy')),
+    department TEXT NOT NULL DEFAULT 'Nursing',
+    designation TEXT NOT NULL DEFAULT 'Staff Nurse (Sister)',
+    shift_name TEXT NOT NULL DEFAULT 'Morning' CHECK (shift_name IN ('Morning','Evening','Night','Rotating')),
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    bank_account_no TEXT NOT NULL DEFAULT '',
+    ifsc_code TEXT NOT NULL DEFAULT '',
+    pan_no TEXT NOT NULL DEFAULT '',
+    uan_no TEXT NOT NULL DEFAULT '',
+    base_salary_paise BIGINT NOT NULL DEFAULT 0,
+    hra_paise BIGINT NOT NULL DEFAULT 0,
+    allowance_paise BIGINT NOT NULL DEFAULT 0,
+    pf_applicable BOOLEAN NOT NULL DEFAULT TRUE,
+    esic_applicable BOOLEAN NOT NULL DEFAULT TRUE,
+    pt_applicable BOOLEAN NOT NULL DEFAULT TRUE,
+    pf_rate_override NUMERIC(5,2),
+    esic_rate_override NUMERIC(5,2),
+    pt_amount_override_paise BIGINT,
+    ot_multiplier_override NUMERIC(4,2),
+    tds_applicable BOOLEAN NOT NULL DEFAULT FALSE,
+    canteen_staff_id BIGINT REFERENCES canteen_staff(id) ON DELETE SET NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    joined_on DATE DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, employee_code)
+);
+
+-- Daily Shift & Biometric Attendance Register (supports double-shift 16h, late marks, night duty & lock)
+CREATE TABLE IF NOT EXISTS staff_attendance (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    attendance_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    shift_name TEXT NOT NULL DEFAULT 'Morning',
+    status TEXT NOT NULL DEFAULT 'Present' CHECK (status IN ('Present','Absent','HalfDay','Leave','WeekOff')),
+    check_in_time TEXT NOT NULL DEFAULT '',
+    check_out_time TEXT NOT NULL DEFAULT '',
+    late_minutes INT NOT NULL DEFAULT 0,
+    is_late BOOLEAN NOT NULL DEFAULT FALSE,
+    is_night_shift BOOLEAN NOT NULL DEFAULT FALSE,
+    is_double_shift BOOLEAN NOT NULL DEFAULT FALSE,
+    overtime_hours NUMERIC(5,2) NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'Manual' CHECK (source IN ('Manual','Biometric','ADMS','LeaveAuto','CanteenSync')),
+    locked BOOLEAN NOT NULL DEFAULT FALSE,
+    marked_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, employee_id, attendance_date)
+);
+
+-- Raw punch feed from eSSL / ZKTeco / BioMax ADMS push webhook or CSV import
+CREATE TABLE IF NOT EXISTS biometric_punches (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    biometric_id TEXT NOT NULL,
+    device_sn TEXT NOT NULL DEFAULT 'ADMS-1',
+    punch_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    punch_type TEXT NOT NULL DEFAULT 'IN',
+    raw_payload TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Employee Advances & Loan EMI Deduction Tracker
+CREATE TABLE IF NOT EXISTS staff_advances_loans (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'Advance' CHECK (kind IN ('Advance','Loan')),
+    principal_paise BIGINT NOT NULL DEFAULT 0,
+    monthly_emi_paise BIGINT NOT NULL DEFAULT 0,
+    remaining_paise BIGINT NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Closed')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Employee Document Vault & License / Vaccination Expiry Alerts
+CREATE TABLE IF NOT EXISTS employee_documents (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    doc_type TEXT NOT NULL CHECK (doc_type IN ('MNC_Reg','MMC_Reg','PharmacyLicense','Aadhaar','PAN','PoliceVerification','HepBVaccine','Contract','Other')),
+    doc_number TEXT NOT NULL DEFAULT '',
+    expiry_date DATE,
+    file_id BIGINT REFERENCES uploaded_documents(id) ON DELETE SET NULL,
+    verified BOOLEAN NOT NULL DEFAULT TRUE,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Bonus, Gratuity, Leave Encashment & Full-and-Final (F&F) Settlements
+CREATE TABLE IF NOT EXISTS ff_settlements (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES staff_employees(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'Bonus' CHECK (kind IN ('Bonus','DiwaliBonus','Gratuity','LeaveEncashment','FullAndFinal')),
+    gross_paise BIGINT NOT NULL DEFAULT 0,
+    recovery_paise BIGINT NOT NULL DEFAULT 0,
+    net_paise BIGINT NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Approved','Paid')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Extend payroll_runs with full formula audit fields, lock, TDS, advances, night shift & share timestamp
+ALTER TABLE payroll_runs
+    ADD COLUMN IF NOT EXISTS employee_id BIGINT REFERENCES staff_employees(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS payroll_unit TEXT NOT NULL DEFAULT 'Hospital',
+    ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS total_days NUMERIC(5,1) NOT NULL DEFAULT 30,
+    ADD COLUMN IF NOT EXISTS days_present NUMERIC(5,1) NOT NULL DEFAULT 30,
+    ADD COLUMN IF NOT EXISTS days_absent NUMERIC(5,1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS late_deduct_days NUMERIC(5,1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS night_shifts INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS night_allowance_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS overtime_hours NUMERIC(6,2) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS overtime_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS doctor_share_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS tds_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS advance_deduct_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS bonus_paise BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS pf_applied_pct NUMERIC(5,2) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS esic_applied_pct NUMERIC(5,2) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS locked BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS unlock_reason TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS slip_sent_at TIMESTAMPTZ;
+
+CREATE UNIQUE INDEX IF NOT EXISTS payroll_runs_tenant_emp_month_uidx
+    ON payroll_runs (tenant_id, employee_id, payroll_month)
+    WHERE employee_id IS NOT NULL;
+
+DO $$
+DECLARE
+    tbl TEXT;
+    hr_tbls TEXT[] := ARRAY[
+        'hr_payroll_settings','staff_employees','staff_attendance',
+        'biometric_punches','staff_advances_loans','employee_documents','ff_settlements'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY hr_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 
-export function StoresPage({ notify }) {
-  const [tab, setTab] = useState("Surgical");
+export function StoresPage({ notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "Surgical");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [items, setItems] = useState([]);
   const [moves, setMoves] = useState([]);
   const [addOpen, setAddOpen] = useState(false);
@@ -44,6 +45,7 @@ export function StoresPage({ notify }) {
   return (
     <div className="card">
       <div className="between">
+        {!forcedTab ? (
         <Tabs active={tab} onChange={setTab} items={[
           { id: "Surgical", label: "Surgical Store" },
           { id: "General", label: "General Store" },
@@ -51,6 +53,7 @@ export function StoresPage({ notify }) {
           { id: "Engineering", label: "Maintenance Spares" },
           { id: "movements", label: `Movement Log (${moves.length})` },
         ]} />
+        ) : <div className="muted" style={{ fontSize: 13 }}>Central Stores & Linen</div>}
         {tab !== "movements" && <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add {tab} Item</button>}
       </div>
 

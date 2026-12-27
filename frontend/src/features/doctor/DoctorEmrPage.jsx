@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 
-export function DoctorEmrPage({ opd, onRefresh, notify }) {
-  const [tab, setTab] = useState("consult");
+export function DoctorEmrPage({ opd, onRefresh, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "consult");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [selected, setSelected] = useState(opd[0] || null);
   const activeVisit = selected || opd[0] || null;
   const [voiceLang, setVoiceLang] = useState("mr-IN");
@@ -167,12 +168,14 @@ export function DoctorEmrPage({ opd, onRefresh, notify }) {
     <div className="grid" style={{ gap: 14 }}>
       <div className="card" style={{ padding: 12 }}>
         <div className="between">
+          {!forcedTab ? (
           <Tabs active={tab} onChange={setTab} items={[
             { id: "consult", label: "Consultation" },
             { id: "schedule", label: `My Schedule (${schedules.length})` },
             { id: "templates", label: `Rx Templates (${templates.length})` },
             { id: "consults", label: `Referrals (${consults.length})` },
           ]} />
+          ) : <div className="muted" style={{ fontSize: 13 }}>Doctor Clinical Desk</div>}
           <div className="row">
             {tab === "schedule" && <button className="btn btn-primary" onClick={() => setSchedOpen(true)}>+ Add Slot / Leave</button>}
             {tab === "templates" && <button className="btn btn-primary" onClick={() => setTplOpen(true)}>+ Save Current Rx as Template</button>}

@@ -4,8 +4,9 @@ import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
 import { PharmacyProTabs } from "./PharmacyProTabs.jsx";
 
-export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, notify }) {
-  const [tab, setTab] = useState("orders");
+export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "orders");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [orders, setOrders] = useState([]);
   const [orderOpen, setOrderOpen] = useState(false);
   const [editOrder, setEditOrder] = useState(null);
@@ -167,6 +168,7 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
   return (
     <div className="card">
       <div className="between">
+        {!forcedTab ? (
         <Tabs active={tab} onChange={setTab} items={[
           { id: "orders", label: `Orders & Rx (${orders.length})` },
           { id: "stock", label: `Medicine Stock (${batches.length})` },
@@ -178,6 +180,7 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
           { id: "transfers", label: "Sub-Store Transfer" },
           { id: "gst", label: "GST & Expiry" },
         ]} />
+        ) : <div className="muted" style={{ fontSize: 13 }}>Medical Store & Pharmacy</div>}
         <div className="row">
           {tab === "orders" && (
             <button className="btn btn-primary" onClick={() => { setEditOrder(null); setRxFile(null); setOrdForm({ patient_name: "", patient_phone: "", doctor_name: "", items_text: "", total_inr: 0, status: "Pending", notes: "" }); setOrderOpen(true); }}>+ New Order / Upload Rx</button>

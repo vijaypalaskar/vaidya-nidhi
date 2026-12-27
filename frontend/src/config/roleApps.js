@@ -1,0 +1,392 @@
+// Declarative Multi-Page Desktop App Navigation for EVERY Vaidya Nidhi role.
+// Minimum 7-10+ real dedicated sidebar pages per role, grouped into collapsible sections.
+
+const MY_SPACE = {
+  group: "My Space",
+  items: [
+    { id: "my/attendance", icon: "🕒", label: "My Attendance", view: "myspace", props: { section: "my_attendance" } },
+    { id: "my/leave", icon: "📅", label: "Apply Leave", view: "myspace", props: { section: "my_leave" } },
+    { id: "my/slips", icon: "💵", label: "My Salary Slips", view: "myspace", props: { section: "my_slips" } },
+    { id: "my/docs", icon: "📄", label: "Notices & My Docs", view: "myspace", props: { section: "my_docs" } },
+  ],
+};
+
+const HR_GROUPS = [
+  {
+    group: "HR & Workforce",
+    items: [
+      { id: "hr/dashboard", icon: "📊", label: "HR Dashboard", view: "hr", props: { section: "dashboard" } },
+      { id: "hr/employees", icon: "👥", label: "Staff Directory", view: "hr", props: { section: "employees" } },
+      { id: "hr/attendance", icon: "✅", label: "Daily Attendance", view: "hr", props: { section: "attendance" } },
+      { id: "hr/biometric", icon: "🖐️", label: "Biometric & Import", view: "hr", props: { section: "biometric" } },
+      { id: "hr/grid", icon: "🗓️", label: "Monthly Grid (1-31)", view: "hr", props: { section: "monthly_grid" } },
+    ],
+  },
+  {
+    group: "Payroll & Compliance",
+    items: [
+      { id: "hr/payroll", icon: "💰", label: "Monthly Payroll Run", view: "hr", props: { section: "payroll" } },
+      { id: "hr/advances", icon: "🏦", label: "Advances & Bonus", view: "hr", props: { section: "advances" } },
+      { id: "hr/leaves", icon: "🌴", label: "Leave Approvals", view: "hr", props: { section: "leaves" } },
+      { id: "hr/documents", icon: "🪪", label: "Staff Docs & Expiries", view: "hr", props: { section: "documents" } },
+      { id: "hr/settings", icon: "⚙️", label: "Statutory & Rules", view: "hr", props: { section: "settings" } },
+    ],
+  },
+];
+
+export const ROLE_APPS = {
+  HR: [
+    ...HR_GROUPS,
+    {
+      group: "Hospital Admin",
+      items: [
+        { id: "vendors", icon: "🧾", label: "Outsourced Vendors", view: "vendors" },
+        { id: "compliance", icon: "🛡️", label: "Compliance Records", view: "compliance" },
+        { id: "users", icon: "🔑", label: "Login Accounts", view: "users" },
+        { id: "ops/notices", icon: "📢", label: "Staff Circulars", view: "hospitalops", props: { forcedTab: "notices" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  CanteenStaff: [
+    {
+      group: "Daily Kitchen",
+      items: [
+        { id: "canteen/orders", icon: "🍲", label: "Live Kitchen Orders", view: "canteen", props: { forcedTab: "orders" } },
+        { id: "canteen/diet", icon: "🛏️", label: "Ward Diet Sheet", view: "canteen", props: { forcedTab: "diet_sheet" } },
+        { id: "canteen/menu", icon: "📋", label: "Menu & Rates", view: "canteen", props: { forcedTab: "menu" } },
+      ],
+    },
+    {
+      group: "Stock & Orders",
+      items: [
+        { id: "canteen/inventory", icon: "🥬", label: "Groceries & Veg Stock", view: "canteen", props: { forcedTab: "inventory" } },
+        { id: "canteen/purchases", icon: "🚚", label: "Supplier Orders", view: "canteen", props: { forcedTab: "purchases" } },
+      ],
+    },
+    {
+      group: "Money & Staff",
+      items: [
+        { id: "canteen/collections", icon: "💰", label: "Collections & Profit", view: "canteen", props: { forcedTab: "collections" } },
+        { id: "canteen/staff", icon: "👨‍🍳", label: "Canteen Staff", view: "canteen", props: { forcedTab: "staff" } },
+        { id: "canteen/payroll", icon: "🧾", label: "Canteen Payroll", view: "hr", props: { section: "payroll", unitScope: "Canteen" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Kitchen Helpdesk", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Dietitian: [
+    {
+      group: "Clinical Nutrition",
+      items: [
+        { id: "canteen/diet", icon: "🛏️", label: "Ward Diet Sheet", view: "canteen", props: { forcedTab: "diet_sheet" } },
+        { id: "ipd", icon: "🏥", label: "Admitted Patients", view: "ipd" },
+        { id: "canteen/orders", icon: "🍲", label: "Meal Orders", view: "canteen", props: { forcedTab: "orders" } },
+        { id: "canteen/menu", icon: "📋", label: "Diet Menu & Rates", view: "canteen", props: { forcedTab: "menu" } },
+        { id: "canteen/collections", icon: "📈", label: "Collections & Profit", view: "canteen", props: { forcedTab: "collections" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Helpdesk", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Pharmacist: [
+    {
+      group: "Sales & Prescriptions",
+      items: [
+        { id: "pharmacy/orders", icon: "📝", label: "Orders & Prescriptions", view: "pharmacy", props: { forcedTab: "orders" } },
+        { id: "pharmacy/indents", icon: "🏥", label: "Ward Requests", view: "pharmacy", props: { forcedTab: "indents" } },
+        { id: "pharmacy/returns", icon: "↩️", label: "Sales Returns", view: "pharmacy", props: { forcedTab: "returns" } },
+      ],
+    },
+    {
+      group: "Stock & Suppliers",
+      items: [
+        { id: "pharmacy/stock", icon: "💊", label: "Medicine Stock", view: "pharmacy", props: { forcedTab: "stock" } },
+        { id: "pharmacy/grn", icon: "📦", label: "Receive Bill (GRN)", view: "pharmacy", props: { forcedTab: "grn" } },
+        { id: "pharmacy/pos", icon: "🚚", label: "Supplier Orders", view: "pharmacy", props: { forcedTab: "pos" } },
+        { id: "pharmacy/transfers", icon: "🔄", label: "Sub-Store Transfer", view: "pharmacy", props: { forcedTab: "transfers" } },
+      ],
+    },
+    {
+      group: "Reports & Staff",
+      items: [
+        { id: "pharmacy/narcotics", icon: "🔒", label: "Controlled Drugs", view: "pharmacy", props: { forcedTab: "narcotics" } },
+        { id: "pharmacy/gst", icon: "📑", label: "GST & Near-Expiry", view: "pharmacy", props: { forcedTab: "gst" } },
+        { id: "pharmacy/payroll", icon: "💰", label: "Pharmacy Payroll", view: "hr", props: { section: "payroll", unitScope: "Pharmacy" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Doctor: [
+    {
+      group: "OPD & Consultation",
+      items: [
+        { id: "overview", icon: "📊", label: "Doctor Dashboard", view: "overview" },
+        { id: "opd", icon: "🎫", label: "OPD Queue & Desk", view: "opd" },
+        { id: "doctor/consult", icon: "🩺", label: "Consultation & Rx", view: "doctor_emr", props: { forcedTab: "consult" } },
+        { id: "doctor/schedule", icon: "🗓️", label: "My Schedule & Leaves", view: "doctor_emr", props: { forcedTab: "schedule" } },
+        { id: "doctor/templates", icon: "📋", label: "Rx Templates", view: "doctor_emr", props: { forcedTab: "templates" } },
+      ],
+    },
+    {
+      group: "IPD, OT & Diagnostics",
+      items: [
+        { id: "ipd", icon: "🛏️", label: "IPD Ward Rounds", view: "ipd" },
+        { id: "ot_lis/ot", icon: "🔪", label: "Surgeries (OT)", view: "ot_lis", props: { forcedTab: "ot" } },
+        { id: "doctor/consults", icon: "🤝", label: "Referrals", view: "doctor_emr", props: { forcedTab: "consults" } },
+        { id: "specialties", icon: "🧩", label: "Specialty Packs", view: "specialties" },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  LabTech: [
+    {
+      group: "Diagnostics & Lab",
+      items: [
+        { id: "overview", icon: "📊", label: "Lab Dashboard", view: "overview" },
+        { id: "ot_lis/diag", icon: "🔬", label: "Samples & Results", view: "ot_lis", props: { forcedTab: "diag" } },
+        { id: "ot_lis/cssd", icon: "♨️", label: "Sterilization (CSSD)", view: "ot_lis", props: { forcedTab: "cssd" } },
+        { id: "blood_bank", icon: "🩸", label: "Blood Bank", view: "blood_bank" },
+        { id: "specialties", icon: "🧪", label: "Lab Trend & QC", view: "specialties" },
+        { id: "documents", icon: "📁", label: "Uploaded Reports", view: "documents" },
+      ],
+    },
+    {
+      group: "Lab Team",
+      items: [
+        { id: "lab/attendance", icon: "✅", label: "Lab Attendance", view: "hr", props: { section: "attendance", unitScope: "Pathology" } },
+        { id: "lab/payroll", icon: "💰", label: "Pathology Payroll", view: "hr", props: { section: "payroll", unitScope: "Pathology" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Nurse: [
+    {
+      group: "Ward Care",
+      items: [
+        { id: "overview", icon: "📊", label: "Ward Overview", view: "overview" },
+        { id: "ipd", icon: "🛏️", label: "Admitted Patients", view: "ipd" },
+        { id: "emergency", icon: "🚑", label: "Emergency & Triage", view: "emergency" },
+        { id: "ot_lis/icu", icon: "❤️", label: "ICU Monitoring", view: "ot_lis", props: { forcedTab: "icu" } },
+        { id: "ot_lis/ot", icon: "🔪", label: "OT Schedule", view: "ot_lis", props: { forcedTab: "ot" } },
+        { id: "ot_lis/cssd", icon: "♨️", label: "CSSD Tray Requests", view: "ot_lis", props: { forcedTab: "cssd" } },
+        { id: "pharmacy/indents", icon: "💊", label: "Ward Med Requests", view: "pharmacy", props: { forcedTab: "indents" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Ward Maintenance", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Billing: [
+    {
+      group: "Billing & Claims",
+      items: [
+        { id: "overview", icon: "📊", label: "Billing Dashboard", view: "overview" },
+        { id: "billing/invoices", icon: "💳", label: "OPD & IPD Bills", view: "billing", props: { forcedTab: "invoices" } },
+        { id: "billing/claims", icon: "🏦", label: "TPA & MJPJAY Claims", view: "billing", props: { forcedTab: "claims" } },
+        { id: "billing/ledger", icon: "📒", label: "Accounts Book", view: "billing", props: { forcedTab: "ledger" } },
+        { id: "billing/payouts", icon: "👨‍⚕️", label: "Doctor Share", view: "billing", props: { forcedTab: "payouts" } },
+      ],
+    },
+    {
+      group: "Finance & Reports",
+      items: [
+        { id: "mis", icon: "📈", label: "MIS & Profit Reports", view: "mis" },
+        { id: "ipd", icon: "🛏️", label: "Admission Clearance", view: "ipd" },
+        { id: "ops/vouchers", icon: "🧾", label: "Expense Vouchers", view: "hospitalops", props: { forcedTab: "vouchers" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Reception: [
+    {
+      group: "Front Desk",
+      items: [
+        { id: "overview", icon: "📊", label: "Reception Desk", view: "overview" },
+        { id: "opd", icon: "🎫", label: "Register & OPD Queue", view: "opd" },
+        { id: "emergency", icon: "🚑", label: "Emergency Quick Entry", view: "emergency" },
+        { id: "ipd", icon: "🛏️", label: "Admissions & Beds", view: "ipd" },
+        { id: "billing/invoices", icon: "💳", label: "Quick Bill & Deposit", view: "billing", props: { forcedTab: "invoices" } },
+        { id: "ops/helpdesk", icon: "🎧", label: "Patient Feedback", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Security: [
+    {
+      group: "Gate & Security",
+      items: [
+        { id: "sec/home", icon: "🚨", label: "Gate Dashboard", view: "field_ops", props: { pageTitle: "Gate & Security Dashboard" } },
+        { id: "sec/passes", icon: "🪪", label: "Visitor Passes", view: "field_ops", props: { focusCategory: "VisitorPass", pageTitle: "Visitor & Attendant Passes" } },
+        { id: "sec/gatepass", icon: "🚪", label: "Discharge Gate-Pass", view: "field_ops", props: { focusCategory: "GatePassScan", pageTitle: "Discharge Gate-Pass Check" } },
+        { id: "sec/nicu", icon: "👶", label: "Infant & NICU Match", view: "field_ops", props: { focusCategory: "NICUMatch", pageTitle: "Infant & Mother Barcode Check" } },
+        { id: "sec/patrol", icon: "🔦", label: "Night Patrol Logs", view: "field_ops", props: { focusCategory: "PatrolCheckpoint", pageTitle: "Night Patrol Checkpoints" } },
+        { id: "sec/ambulance", icon: "🚑", label: "Ambulance Log", view: "field_ops", props: { focusCategory: "AmbulanceLog", pageTitle: "Ambulance Entry / Exit Log" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Safety Complaints", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Housekeeping: [
+    {
+      group: "Cleaning & Waste",
+      items: [
+        { id: "hk/home", icon: "🧹", label: "Housekeeping Desk", view: "field_ops", props: { pageTitle: "Cleaning & Bed Turnaround Desk" } },
+        { id: "hk/beds", icon: "🛏️", label: "Beds to Clean", view: "field_ops", props: { focusCategory: "BedCleaned", pageTitle: "Mark Beds Cleaned & Ready" } },
+        { id: "hk/hygiene", icon: "🧼", label: "ICU & Washroom Check", view: "field_ops", props: { focusCategory: "HygieneQR", pageTitle: "ICU & Washroom Hygiene Logs" } },
+        { id: "hk/bmw", icon: "☣️", label: "Bio-Medical Waste", view: "field_ops", props: { focusCategory: "WastePickup", pageTitle: "Bio-Medical Waste Pickup" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Report Maintenance", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Phlebotomist: [
+    {
+      group: "Sample Collection",
+      items: [
+        { id: "ph/home", icon: "🧪", label: "Today's Pickups", view: "field_ops", props: { pageTitle: "Home Sample Pickup Desk" } },
+        { id: "ph/collect", icon: "📦", label: "Sample Barcode Scan", view: "field_ops", props: { focusCategory: "HomeSampleScan", pageTitle: "Home Sample Collection" } },
+        { id: "ph/dropoff", icon: "🏥", label: "Lab Dropoff", view: "field_ops", props: { focusCategory: "LabDropoff", pageTitle: "Drop Samples at Lab" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Helpdesk", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  AmbulanceDriver: [
+    {
+      group: "Ambulance Duty",
+      items: [
+        { id: "amb/home", icon: "🚑", label: "Duty Dashboard", view: "field_ops", props: { pageTitle: "Ambulance Duty Dashboard" } },
+        { id: "amb/dispatch", icon: "▶️", label: "Start Trip", view: "field_ops", props: { focusCategory: "AmbulanceDispatch", pageTitle: "Dispatch & Pickup Trip" } },
+        { id: "amb/return", icon: "🏁", label: "End Trip & Fuel", view: "field_ops", props: { focusCategory: "AmbulanceReturn", pageTitle: "Complete Trip & Fuel Check" } },
+        { id: "ops/helpdesk", icon: "🛠️", label: "Vehicle Issues", view: "hospitalops", props: { forcedTab: "helpdesk" } },
+      ],
+    },
+    MY_SPACE,
+  ],
+
+  Patient: [
+    {
+      group: "My Health Locker",
+      items: [
+        { id: "patient/home", icon: "🏠", label: "My Health Home", view: "patient", props: { section: "home" } },
+        { id: "patient/visits", icon: "🩺", label: "Past Visits & Rx", view: "patient", props: { section: "visits" } },
+        { id: "patient/reports", icon: "🔬", label: "Lab & Scan Reports", view: "patient", props: { section: "reports" } },
+        { id: "patient/vaccines", icon: "💉", label: "Vaccination Tracker", view: "patient", props: { section: "vaccines" } },
+        { id: "patient/pills", icon: "💊", label: "Pill Reminders", view: "patient", props: { section: "pills" } },
+        { id: "patient/abha", icon: "🪪", label: "Family ABHA Cards", view: "patient", props: { section: "abha" } },
+        { id: "patient/bills", icon: "💳", label: "Bills & Help", view: "patient", props: { section: "bills" } },
+      ],
+    },
+  ],
+};
+
+// Share identical rich menus across sibling roles
+ROLE_APPS.AssistantDoctor = ROLE_APPS.Doctor;
+ROLE_APPS.Anesthetist = ROLE_APPS.Doctor;
+ROLE_APPS.NursingHead = ROLE_APPS.Nurse;
+ROLE_APPS.Physiotherapist = ROLE_APPS.Nurse;
+ROLE_APPS.Radiologist = ROLE_APPS.LabTech;
+ROLE_APPS.Cashier = ROLE_APPS.Billing;
+ROLE_APPS.TPADesk = ROLE_APPS.Billing;
+ROLE_APPS.Accountant = [
+  ...ROLE_APPS.Billing.slice(0, 2),
+  HR_GROUPS[1],
+  MY_SPACE,
+];
+ROLE_APPS.StoreManager = [
+  ...ROLE_APPS.Pharmacist.slice(0, 2),
+  {
+    group: "Central Stores",
+    items: [
+      { id: "stores/surgical", icon: "📦", label: "Surgical Store", view: "stores", props: { forcedTab: "Surgical" } },
+      { id: "stores/linen", icon: "🧺", label: "Linen & Laundry", view: "stores", props: { forcedTab: "Linen" } },
+      { id: "stores/movements", icon: "🔄", label: "Movement Log", view: "stores", props: { forcedTab: "movements" } },
+    ],
+  },
+  MY_SPACE,
+];
+ROLE_APPS.Family = ROLE_APPS.Patient;
+
+const ADMIN_GROUPS = [
+  {
+    group: "Overview & Clinical",
+    items: [
+      { id: "overview", icon: "📊", label: "Hospital Dashboard", view: "overview" },
+      { id: "opd", icon: "🎫", label: "Front Desk & OPD", view: "opd" },
+      { id: "doctor/consult", icon: "🩺", label: "Doctor Desk & Rx", view: "doctor_emr", props: { forcedTab: "consult" } },
+      { id: "ipd", icon: "🛏️", label: "Wards, Beds & IPD", view: "ipd" },
+      { id: "emergency", icon: "🚑", label: "Emergency & MLC", view: "emergency" },
+      { id: "ot_lis", icon: "🔬", label: "OT, ICU, Lab & CSSD", view: "ot_lis" },
+      { id: "blood_bank", icon: "🩸", label: "Blood Bank", view: "blood_bank" },
+      { id: "specialties", icon: "🧩", label: "10 Specialty Packs", view: "specialties" },
+    ],
+  },
+  {
+    group: "Pharmacy, Canteen & Stores",
+    items: [
+      { id: "pharmacy", icon: "💊", label: "Medical Store", view: "pharmacy" },
+      { id: "stores", icon: "📦", label: "Central Stores & Linen", view: "stores" },
+      { id: "canteen", icon: "🍲", label: "Canteen & Diet", view: "canteen" },
+    ],
+  },
+  {
+    group: "Billing & Reports",
+    items: [
+      { id: "billing", icon: "💳", label: "Bills, Claims & Ledger", view: "billing" },
+      { id: "mis", icon: "📈", label: "MIS & NABH Score", view: "mis" },
+    ],
+  },
+  ...HR_GROUPS,
+  {
+    group: "Admin & Settings",
+    items: [
+      { id: "hospitalops", icon: "🛠️", label: "Assets & Operations", view: "hospitalops" },
+      { id: "vendors", icon: "🧾", label: "Outsourced Vendors", view: "vendors" },
+      { id: "compliance", icon: "🛡️", label: "Compliance & NABH", view: "compliance" },
+      { id: "documents", icon: "📁", label: "Documents Vault", view: "documents" },
+      { id: "users", icon: "🔑", label: "Roles & Users", view: "users" },
+      { id: "integrations", icon: "🔌", label: "Integrations", view: "integrations" },
+    ],
+  },
+  MY_SPACE,
+];
+
+ROLE_APPS.HospitalAdmin = ADMIN_GROUPS;
+ROLE_APPS.MedicalSuperintendent = ADMIN_GROUPS;
+ROLE_APPS.SuperAdmin = [
+  {
+    group: "SaaS Platform",
+    items: [{ id: "superadmin", icon: "🏢", label: "Hospitals & Rollup", view: "superadmin" }],
+  },
+  ...ADMIN_GROUPS,
+];
+
+export function getRoleGroups(role) {
+  return ROLE_APPS[role] || [
+    { group: "Hospital", items: [{ id: "overview", icon: "📊", label: "Dashboard", view: "overview" }] },
+    MY_SPACE,
+  ];
+}
+
+export function flattenRoleItems(role) {
+  const groups = getRoleGroups(role);
+  const out = [];
+  for (const g of groups) {
+    for (const item of g.items) {
+      out.push({ ...item, group: g.group });
+    }
+  }
+  return out;
+}
