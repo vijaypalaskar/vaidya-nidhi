@@ -136,3 +136,79 @@ paths:
   /api/pdf/sample/{kind}:
     get:
       summary: Pure-Go PDF 1.4 document stream
+  /api/public/hospitals/{slug}/report-lookup:
+    post:
+      summary: Public patient report portal lookup by UHID + phone
+  /api/events/stream:
+    get:
+      summary: Live Server-Sent Events (SSE) heartbeat/refresh stream
+  /api/clinical/patients/{id}/timeline:
+    get:
+      summary: Unified patient past-visit timeline (OPD, IPD, diagnostics)
+  /api/clinical/admissions/{id}/checklists:
+    put:
+      summary: Update Admit & 5-department Discharge checklists (locks Gate-Pass)
+  /api/clinical/admissions/{id}/nursing:
+    get:
+      summary: Fetch IPD nursing vitals, fluid I/O, and MAR entries
+  /api/clinical/admissions/{id}/vitals:
+    post:
+      summary: Record IPD nursing vitals and fluid I/O balance
+  /api/clinical/admissions/{id}/mar:
+    post:
+      summary: Sign IPD medication administration record (MAR)
+  /api/clinical/ot/{id}/who-checklist:
+    patch:
+      summary: Update OT WHO Surgical Safety Checklist (Sign In / Time Out / Sign Out)
+  /api/pharmacy/dispense:
+    post:
+      summary: FIFO oldest-expiry pharmacy POS dispense (auto-logs Schedule H1/X)
+  /api/pharmacy/indents/{id}/issue:
+    post:
+      summary: Issue IPD ward indent
+  /api/pharmacy/purchase-orders/{id}/status:
+    post:
+      summary: Approve, receive (GRN), or cancel purchase order
+  /api/ops/assets:
+    get:
+      summary: List biomedical assets & AMC/calibration schedules
+    post:
+      summary: Register biomedical asset
+  /api/ops/helpdesk:
+    get:
+      summary: List helpdesk & patient grievance tickets
+    post:
+      summary: Raise helpdesk/grievance ticket
+  /api/ops/helpdesk/{id}:
+    patch:
+      summary: Update ticket status or assignee
+  /api/ops/notices:
+    get:
+      summary: List hospital circulars & notices
+    post:
+      summary: Publish circular/notice
+  /api/ops/alert-policies:
+    get:
+      summary: List alert channel policies
+  /api/ops/alert-policies/{event_key}:
+    put:
+      summary: Update alert channel policy (FCM/WhatsApp/SMS, quiet hours, cap)
+  /api/ops/vouchers:
+    get:
+      summary: List petty cash expense vouchers
+    post:
+      summary: Create expense voucher
+  /api/ops/vouchers/{id}/decide:
+    post:
+      summary: Dual-approval decision (Approved / Rejected / Paid)
+  /api/roles/permissions:
+    get:
+      summary: List customizable role permission templates (30 roles)
+  /api/roles/permissions/{role}:
+    put:
+      summary: Update role permission template
+  /api/reminders:
+    get:
+      summary: List automated WhatsApp/follow-up reminder queue
+    post:
+      summary: Queue automated reminder (Vaccine / IVFScan / FollowUp / AMCExpiry)

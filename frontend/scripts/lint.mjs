@@ -16,6 +16,8 @@ const required = [
   "src/features/pharmacy/PharmacyPage.jsx",
   "src/features/billing/BillingPage.jsx",
   "src/features/canteen/CanteenPage.jsx",
+  "src/features/hospitalops/HospitalOpsPage.jsx",
+  "src/components/CommandPalette.jsx",
   "src/features/vendors/VendorsPage.jsx",
   "src/features/compliance/CompliancePage.jsx",
   "src/features/documents/DocumentsPage.jsx",
@@ -24,6 +26,7 @@ const required = [
   "src/features/specialties/SpecialtiesPage.jsx",
   "src/features/superadmin/SuperAdminPage.jsx",
   "public/widgets/vaidya-widget.js",
+  "public/widgets/vaidya-report-widget.js",
 ];
 for (const file of required) {
   if (!fs.existsSync(path.resolve(file))) {

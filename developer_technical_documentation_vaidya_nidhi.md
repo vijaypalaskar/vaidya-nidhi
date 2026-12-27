@@ -1,7 +1,7 @@
 # Vaidya Nidhi — Developer Technical Documentation
 
-**Version:** 1.0 (Phase 1 Live Baseline)  
-**Last Updated:** 2026-12-27  
+**Version:** 2.0 (Phase 2 — Security Hardening, Hospital Ops, Checklists, Partner Mode & Mobile Polish)  
+**Last Updated:** 2026-12-28  
 **Reference Architecture:** [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva)  
 **Demo Region:** Chhatrapati Sambhajinagar, Maharashtra (`endoworld`, `khandagle`)
 
@@ -94,13 +94,16 @@ Migrations run automatically and transactionally on API startup, recorded in `sc
 | `v4` | `canteen_vendors_compliance_fieldops_specialties` | `canteen_orders`, `outsourced_contracts`, `contractor_attendance`, `compliance_records`, `field_ops_events`, `specialty_records`, `health_locker_items`, `sync_mutations`, `uploaded_documents` |
 | `v5` | `enable_postgresql_row_level_security` | Enables RLS policy `tenant_isolation` across all 32 tenant-scoped tables from `v1`–`v4` |
 | `v6` | `ai_usage_logs_and_rls` | `ai_usage_logs` + RLS policy `tenant_isolation` |
+| `v7` | `phase2_roles_checklists_ops_partner_mode` | `role_permissions`, `nursing_vitals`, `mar_entries`, `biomedical_assets`, `helpdesk_tickets`, `hospital_notices`, `alert_policies`, `expense_vouchers`, `reminder_schedules` + RLS; `tenants.tenant_type`/`parent_tenant_id`/`drug_license_no`; 30-role `user_accounts` CHECK; `otp_challenges.attempts`; `ipd_admissions.admit_checklist`/`discharge_checklist`; `ot_schedules.who_checklist` |
+| `v8` | `non_superuser_vaidya_app_role` | Creates dedicated `vaidya_app` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`) runtime role and grants table/sequence/default privileges |
+| `v9` | `safe_rls_nullif_policies` | Replaces all `tenant_isolation` policies with `NULLIF(current_setting('app.tenant_id', true), '')::uuid` so pooled non-superuser connections never hit `SQLSTATE 22P02` |
 
-**How RLS Isolation Works:**  
-Every tenant-scoped handler executes inside `platform.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error { ... })`, which issues:
+**How True RLS Isolation Works (`strict_rls: true`):**  
+The API connects migrations using the owner pool (`DATABASE_URL`), while runtime HTTP handlers execute on the dedicated non-superuser pool (`APP_DATABASE_URL` → `vaidya_app`, `NOBYPASSRLS`). Every tenant-scoped handler executes inside `platform.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error { ... })`, which issues:
 ```sql
 SELECT set_config('app.tenant_id', $1, true);
 ```
-The policy ensures rows are only visible when `tenant_id = current_setting('app.tenant_id', true)::uuid`. SuperAdmin lookups and login queries run without restricting `app.tenant_id` (while still scoping explicitly in SQL).
+The `NULLIF`-safe policy ensures rows are only visible when `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`. `/api/healthz?details=1` reports `"strict_rls": true` when `APP_DATABASE_URL` is active.
 
 ---
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
+import 'core/fcm_service.dart';
 import 'core/shared_login.dart';
 
 void main() => runApp(const ConsumerPlatformApp());
@@ -63,6 +65,36 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
   void initState() {
     super.initState();
     _load();
+    FcmService.initAndRegister(api: widget.api, token: widget.session.token, appFlavor: 'consumer');
+  }
+
+  Future<void> _openLiveScanner() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SizedBox(
+        height: 420,
+        child: Column(
+          children: [
+            const ListTile(title: Text('Scan Hospital Reception QR'), subtitle: Text('Points to hospital slug (e.g. endoworld)')),
+            Expanded(
+              child: MobileScanner(
+                onDetect: (capture) {
+                  final raw = capture.barcodes.firstOrNull?.rawValue;
+                  if (raw != null && raw.isNotEmpty) {
+                    Navigator.of(ctx).pop(raw);
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (code != null && code.isNotEmpty) {
+      final slug = code.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9-]'), '');
+      await _simulateQR(slug.isEmpty ? 'endoworld' : slug);
+    }
   }
 
   Future<void> _load() async {
@@ -125,6 +157,12 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
             Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(_qrHospital))),
             const SizedBox(height: 12),
             FilledButton.icon(
+              onPressed: _openLiveScanner,
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Open Live Camera QR Scanner'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
               onPressed: () => _simulateQR('endoworld'),
               icon: const Icon(Icons.qr_code_scanner),
               label: const Text('Scan Demo QR: Endoworld Hospital'),

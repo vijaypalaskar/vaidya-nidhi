@@ -1,11 +1,14 @@
 package notifications
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/stratedge/vaidya-nidhi-server/notifications/providers"
 	"github.com/stratedge/vaidya-nidhi-server/platform"
 )
 
@@ -53,7 +56,12 @@ func (s *Service) whatsappVerify(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) whatsappBotWebhook(w http.ResponseWriter, r *http.Request) {
 	secret := strings.TrimSpace(os.Getenv("WHATSAPP_WEBHOOK_SECRET"))
-	if secret != "" {
+	if secret == "" {
+		if strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+			platform.WriteError(w, http.StatusServiceUnavailable, "WHATSAPP_WEBHOOK_SECRET must be configured in production")
+			return
+		}
+	} else {
 		provided := strings.TrimSpace(r.Header.Get("X-WA-Secret"))
 		if subtle.ConstantTimeCompare([]byte(provided), []byte(secret)) != 1 {
 			platform.WriteError(w, http.StatusUnauthorized, "invalid WhatsApp webhook signature")
@@ -84,4 +92,52 @@ func (s *Service) whatsappBotWebhook(w http.ResponseWriter, r *http.Request) {
 		"command": cmd,
 		"reply":   replies[cmd.Action],
 	})
+}
+
+// StartReminderWorker runs a background goroutine dispatching due vaccine/IVF/follow-up/AMC reminders.
+func (s *Service) StartReminderWorker(ctx context.Context, shared *platform.App) {
+	go func() {
+		tick := func() {
+			shared.RecordHeartbeat("reminders")
+			rows, err := s.pool.Query(ctx, `
+				SELECT id, recipient_phone, message FROM reminder_schedules
+				WHERE status = 'Pending' AND due_at <= NOW()
+				ORDER BY due_at ASC LIMIT 25
+			`)
+			if err != nil {
+				return
+			}
+			type job struct {
+				id    int64
+				phone string
+				msg   string
+			}
+			jobs := make([]job, 0)
+			for rows.Next() {
+				var j job
+				if rows.Scan(&j.id, &j.phone, &j.msg) == nil {
+					jobs = append(jobs, j)
+				}
+			}
+			rows.Close()
+			for _, j := range jobs {
+				if err := providers.SendWhatsAppText(ctx, j.phone, j.msg); err != nil {
+					_, _ = s.pool.Exec(ctx, `UPDATE reminder_schedules SET status = 'Skipped', last_error = $2 WHERE id = $1`, j.id, err.Error())
+				} else {
+					_, _ = s.pool.Exec(ctx, `UPDATE reminder_schedules SET status = 'Sent', sent_at = NOW() WHERE id = $1`, j.id)
+				}
+			}
+		}
+		tick()
+		t := time.NewTicker(60 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				tick()
+			}
+		}
+	}()
 }

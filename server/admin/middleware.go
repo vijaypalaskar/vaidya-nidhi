@@ -22,6 +22,16 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+func (w *statusWriter) Flush() {
+	if fl, ok := w.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func newJSONLogger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 }
@@ -146,8 +156,12 @@ func (rl *rateLimiter) middleware(next http.Handler) http.Handler {
 			return
 		}
 		key := clientIP(r)
+		if authz := strings.TrimSpace(r.Header.Get("Authorization")); len(authz) > 16 {
+			// Per-token bucket prevents shared hospital Wi-Fi NAT from throttling front-desk staff.
+			key = "tok:" + authz[len(authz)-12:]
+		}
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/auth/") {
-			key = "auth:" + key
+			key = "auth:" + clientIP(r)
 		}
 		if !rl.allow(key, time.Now()) {
 			http.Error(w, `{"error":"rate limit exceeded"}`, http.StatusTooManyRequests)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
+import 'core/fcm_service.dart';
 import 'core/offline_queue.dart';
 import 'core/shared_login.dart';
 
@@ -65,9 +66,12 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
   void initState() {
     super.initState();
     _load();
+    _syncOffline(silent: true);
+    FcmService.initAndRegister(api: widget.api, token: widget.session.token, appFlavor: 'field_ops');
   }
 
   Future<void> _load() async {
+    await _syncOffline(silent: true);
     try {
       final data = await widget.api.get('/api/mobile/field/tasks', token: widget.session.token) as Map<String, dynamic>;
       if (mounted) setState(() => _events = data['events'] as List<dynamic>? ?? []);
@@ -103,10 +107,10 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
     _load();
   }
 
-  Future<void> _syncOffline() async {
+  Future<void> _syncOffline({bool silent = false}) async {
     final pending = await _queue.list();
     if (pending.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline queue is empty')));
+      if (!silent && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline queue is empty')));
       return;
     }
     var synced = 0;
@@ -121,8 +125,12 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
       } catch (_) {}
     }
     if (synced == pending.length) await _queue.clear();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Synced $synced / ${pending.length} offline event(s)')));
-    _load();
+    if (synced > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Auto-synced $synced / ${pending.length} offline event(s)')));
+    } else if (!silent && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Synced $synced / ${pending.length} offline event(s)')));
+    }
+    if (!silent) _load();
   }
 
   @override

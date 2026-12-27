@@ -1,22 +1,25 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { request } from "./lib/api.js";
 import { languages, loadSavedLang, saveLang, t } from "./lib/i18n.js";
 import { flushDeltaSync, listPendingMutations } from "./lib/offlineSync.js";
 import { KPI } from "./components/ui.jsx";
-import { OpdPage } from "./features/opd/OpdPage.jsx";
-import { DoctorEmrPage } from "./features/doctor/DoctorEmrPage.jsx";
-import { IpdPage } from "./features/ipd/IpdPage.jsx";
-import { OtLisPage } from "./features/otlis/OtLisPage.jsx";
-import { PharmacyPage } from "./features/pharmacy/PharmacyPage.jsx";
-import { BillingPage } from "./features/billing/BillingPage.jsx";
-import { CanteenPage } from "./features/canteen/CanteenPage.jsx";
-import { VendorsPage } from "./features/vendors/VendorsPage.jsx";
-import { CompliancePage } from "./features/compliance/CompliancePage.jsx";
-import { DocumentsPage } from "./features/documents/DocumentsPage.jsx";
-import { IntegrationsPage } from "./features/settings/IntegrationsPage.jsx";
-import { SpecialtiesPage } from "./features/specialties/SpecialtiesPage.jsx";
-import { SuperAdminPage } from "./features/superadmin/SuperAdminPage.jsx";
-import { UsersPage } from "./features/users/UsersPage.jsx";
+import { CommandPalette } from "./components/CommandPalette.jsx";
+
+const OpdPage = lazy(() => import("./features/opd/OpdPage.jsx").then((m) => ({ default: m.OpdPage })));
+const DoctorEmrPage = lazy(() => import("./features/doctor/DoctorEmrPage.jsx").then((m) => ({ default: m.DoctorEmrPage })));
+const IpdPage = lazy(() => import("./features/ipd/IpdPage.jsx").then((m) => ({ default: m.IpdPage })));
+const OtLisPage = lazy(() => import("./features/otlis/OtLisPage.jsx").then((m) => ({ default: m.OtLisPage })));
+const PharmacyPage = lazy(() => import("./features/pharmacy/PharmacyPage.jsx").then((m) => ({ default: m.PharmacyPage })));
+const BillingPage = lazy(() => import("./features/billing/BillingPage.jsx").then((m) => ({ default: m.BillingPage })));
+const CanteenPage = lazy(() => import("./features/canteen/CanteenPage.jsx").then((m) => ({ default: m.CanteenPage })));
+const HospitalOpsPage = lazy(() => import("./features/hospitalops/HospitalOpsPage.jsx").then((m) => ({ default: m.HospitalOpsPage })));
+const VendorsPage = lazy(() => import("./features/vendors/VendorsPage.jsx").then((m) => ({ default: m.VendorsPage })));
+const CompliancePage = lazy(() => import("./features/compliance/CompliancePage.jsx").then((m) => ({ default: m.CompliancePage })));
+const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage.jsx").then((m) => ({ default: m.DocumentsPage })));
+const IntegrationsPage = lazy(() => import("./features/settings/IntegrationsPage.jsx").then((m) => ({ default: m.IntegrationsPage })));
+const SpecialtiesPage = lazy(() => import("./features/specialties/SpecialtiesPage.jsx").then((m) => ({ default: m.SpecialtiesPage })));
+const SuperAdminPage = lazy(() => import("./features/superadmin/SuperAdminPage.jsx").then((m) => ({ default: m.SuperAdminPage })));
+const UsersPage = lazy(() => import("./features/users/UsersPage.jsx").then((m) => ({ default: m.UsersPage })));
 
 const NAV_ITEMS = [
   { id: "overview", icon: "📊" },
@@ -27,6 +30,7 @@ const NAV_ITEMS = [
   { id: "pharmacy", icon: "💊" },
   { id: "billing", icon: "💳" },
   { id: "canteen", icon: "🍲" },
+  { id: "hospitalops", icon: "🛠️" },
   { id: "vendors", icon: "🧾" },
   { id: "compliance", icon: "🛡️" },
   { id: "documents", icon: "📁" },
@@ -36,23 +40,36 @@ const NAV_ITEMS = [
   { id: "superadmin", icon: "🏢" },
 ];
 
-// Mirrors server/auth/access.go so every role only sees permitted tabs.
+// Mirrors server/auth/access.go across all 30 Palash-aligned hospital roles.
 const ROLE_NAV_ALLOWLIST = {
   SuperAdmin: NAV_ITEMS.map((n) => n.id),
   HospitalAdmin: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
-  Doctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "specialties", "documents"],
-  Nurse: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "specialties", "documents"],
-  Reception: ["overview", "opd", "ipd", "billing"],
-  Pharmacist: ["overview", "pharmacy"],
-  LabTech: ["overview", "ot_lis", "specialties", "documents"],
-  Radiologist: ["overview", "ot_lis", "specialties", "documents"],
-  Billing: ["overview", "billing"],
-  HR: ["overview", "vendors", "compliance", "users"],
+  MedicalSuperintendent: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
+  Doctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
+  AssistantDoctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
+  Anesthetist: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "documents"],
+  Nurse: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
+  NursingHead: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
+  Physiotherapist: ["overview", "opd", "ipd", "specialties", "hospitalops"],
+  Dietitian: ["overview", "ipd", "canteen", "hospitalops"],
+  Reception: ["overview", "opd", "ipd", "billing", "hospitalops"],
+  Pharmacist: ["overview", "pharmacy", "hospitalops"],
+  StoreManager: ["overview", "pharmacy", "hospitalops"],
+  LabTech: ["overview", "ot_lis", "specialties", "documents", "hospitalops"],
+  Radiologist: ["overview", "ot_lis", "specialties", "documents", "hospitalops"],
+  Billing: ["overview", "billing", "ipd", "hospitalops"],
+  Cashier: ["overview", "billing", "ipd", "hospitalops"],
+  TPADesk: ["overview", "billing", "ipd", "hospitalops"],
+  Accountant: ["overview", "billing", "hospitalops"],
+  MRD: ["overview", "ipd", "compliance", "documents", "hospitalops"],
+  BiomedicalEngineer: ["overview", "hospitalops"],
+  HR: ["overview", "vendors", "compliance", "users", "hospitalops"],
   ReferringGP: ["opd"],
-  Security: ["canteen"],
-  Housekeeping: ["canteen"],
-  CanteenStaff: ["canteen"],
-  Phlebotomist: ["canteen"],
+  Security: ["canteen", "hospitalops"],
+  Housekeeping: ["canteen", "hospitalops"],
+  CanteenStaff: ["canteen", "hospitalops"],
+  Phlebotomist: ["canteen", "hospitalops"],
+  AmbulanceDriver: ["canteen", "hospitalops"],
   Patient: ["overview"],
   Family: ["overview"],
 };
@@ -62,6 +79,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [sseLive, setSseLive] = useState(false);
   const [lang, setLang] = useState(loadSavedLang);
   const [theme, setTheme] = useState(() => localStorage.getItem("vn_theme") || "light");
   const [online, setOnline] = useState(navigator.onLine);
@@ -102,6 +121,33 @@ export default function App() {
     localStorage.setItem("vn_theme", theme);
   }, [theme]);
 
+  // Global Ctrl+K Command Palette shortcut
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((cur) => !cur);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Lightweight SSE live connection for TV queue / bed map refresh ticks
+  useEffect(() => {
+    if (!session || typeof EventSource === "undefined") {
+      setSseLive(false);
+      return undefined;
+    }
+    const es = new EventSource("/api/events/stream");
+    es.addEventListener("connected", () => setSseLive(true));
+    es.addEventListener("tick", () => setSseLive(true));
+    es.onerror = () => setSseLive(false);
+    return () => es.close();
+  }, [session?.username]);
+
   useEffect(() => {
     const onUp = () => {
       setOnline(true);
@@ -131,6 +177,7 @@ export default function App() {
       const allow = (tab) => allowedTabs.includes(tab);
       const soft = (cond, path) => (cond ? request(path) : Promise.resolve([]));
       const isPatient = ["Patient", "Family"].includes(s.role);
+      const isAdmin = ["SuperAdmin", "HospitalAdmin", "MedicalSuperintendent"].includes(s.role);
       const settled = await Promise.allSettled([
         !isPatient && allow("overview") ? request("/api/dashboard") : Promise.resolve({}),
         soft(allow("opd") || allow("doctor_emr") || allow("ipd") || allow("billing") || allow("ot_lis"), "/api/clinical/patients"),
@@ -148,13 +195,13 @@ export default function App() {
         soft(allow("billing"), "/api/finance/ledger"),
         soft(allow("billing"), "/api/finance/doctor-payouts"),
         soft(allow("canteen"), "/api/ops/canteen"),
-        soft(allow("vendors") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","HR"].includes(s.role)), "/api/ops/contracts"),
-        soft(allow("compliance") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","HR"].includes(s.role)), "/api/ops/compliance"),
-        soft(allow("specialties") || (allow("overview") && !isPatient && ["SuperAdmin","HospitalAdmin","Doctor","Nurse","LabTech","Radiologist"].includes(s.role)), "/api/specialties/packs"),
+        soft(allow("vendors") || (allow("overview") && (isAdmin || s.role === "HR")), "/api/ops/contracts"),
+        soft(allow("compliance") || (allow("overview") && (isAdmin || s.role === "HR")), "/api/ops/compliance"),
+        soft(allow("specialties") || (allow("overview") && !isPatient && (isAdmin || ["Doctor","AssistantDoctor","Anesthetist","Nurse","NursingHead","LabTech","Radiologist"].includes(s.role))), "/api/specialties/packs"),
         soft(allow("documents"), "/api/files"),
         soft(allow("integrations"), "/api/settings/providers"),
         soft(s.role === "SuperAdmin", "/api/tenants"),
-        soft(["SuperAdmin", "HospitalAdmin", "HR"].includes(s.role), "/api/users"),
+        soft(isAdmin || s.role === "HR", "/api/users"),
       ]);
       const v = (i, f) => (settled[i].status === "fulfilled" ? settled[i].value : f);
       setKpi(v(0, {}));
@@ -245,6 +292,10 @@ export default function App() {
     );
   }
 
+  const visibleNav = NAV_ITEMS
+    .filter((n) => (ROLE_NAV_ALLOWLIST[session.role] || []).includes(n.id))
+    .map((n) => ({ ...n, label: t(lang, n.id) }));
+
   return (
     <div className="shell">
       <div className={`sidebar-backdrop ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
@@ -259,10 +310,10 @@ export default function App() {
           </div>
           <button className="btn mobile-menu-btn" type="button" onClick={() => setMenuOpen(false)}>✕</button>
         </div>
-        {NAV_ITEMS.filter((n) => (ROLE_NAV_ALLOWLIST[session.role] || []).includes(n.id)).map((item) => (
+        {visibleNav.map((item) => (
           <button key={item.id} className={`nav-btn ${page === item.id ? "active" : ""}`} onClick={() => { setPage(item.id); setMenuOpen(false); }}>
             <span>{item.icon}</span>
-            <span>{t(lang, item.id)}</span>
+            <span>{item.label}</span>
           </button>
         ))}
         <div style={{ marginTop: "auto", paddingTop: 14, borderTop: "1px solid var(--border)" }}>
@@ -278,10 +329,11 @@ export default function App() {
             <button className="btn mobile-menu-btn" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
             <div>
               <h2>{t(lang, page)}</h2>
-              <div className="muted" style={{ fontSize: 12 }}>PostgreSQL RLS · {session.tenant_slug}</div>
+              <div className="muted" style={{ fontSize: 12 }}>PostgreSQL RLS · {session.tenant_slug}{sseLive ? " · SSE Live" : ""}</div>
             </div>
           </div>
           <div className="row">
+            <button className="btn" type="button" onClick={() => setCmdOpen(true)}>⌘K {t(lang, "cmd_k")}</button>
             <span className={`badge ${online ? "badge-ok" : "badge-warn"}`}>
               {online ? t(lang, "online") : t(lang, "offline")} {pendingSync > 0 ? `(${pendingSync})` : ""}
             </span>
@@ -317,7 +369,9 @@ export default function App() {
                   <p className="muted mt-1">{t(lang, "widget_desc")}</p>
                   <pre className="code-wrap">
 {`<script src="${window.location.origin}/widgets/vaidya-widget.js" data-hospital="${session.tenant_slug}"></script>
-<button data-vaidya-book>Book OPD Appointment</button>`}
+<button data-vaidya-book>Book OPD Appointment</button>
+<script src="${window.location.origin}/widgets/vaidya-report-widget.js" data-hospital="${session.tenant_slug}"></script>
+<button data-vaidya-reports>Patient Report Portal</button>`}
                   </pre>
                   <div className="row mt-2">
                     <button className="btn btn-primary" onClick={() => setPage("specialties")}>{t(lang, "open_specialties")}</button>
@@ -338,22 +392,37 @@ export default function App() {
             </>
           )}
 
-          {page === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((p) => p + 1)} notify={notify} />}
-          {page === "doctor_emr" && <DoctorEmrPage opd={opd} onRefresh={loadAll} notify={notify} />}
-          {page === "ipd" && <IpdPage wards={wards} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
-          {page === "ot_lis" && <OtLisPage otList={otList} icuLogs={icuLogs} diagnostics={diagnostics} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
-          {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
-          {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
-          {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
-          {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
-          {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
-          {page === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
-          {page === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
-          {page === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
-          {page === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
-          {page === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}
+          <Suspense fallback={<div className="card muted">Loading module...</div>}>
+            {page === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((p) => p + 1)} notify={notify} />}
+            {page === "doctor_emr" && <DoctorEmrPage opd={opd} onRefresh={loadAll} notify={notify} />}
+            {page === "ipd" && <IpdPage wards={wards} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "ot_lis" && <OtLisPage otList={otList} icuLogs={icuLogs} diagnostics={diagnostics} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
+            {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
+            {page === "hospitalops" && <HospitalOpsPage session={session} notify={notify} />}
+            {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
+            {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
+            {page === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
+            {page === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
+            {page === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
+            {page === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
+            {page === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}
+          </Suspense>
         </main>
       </div>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        navItems={visibleNav}
+        patients={patients}
+        onNavigate={(id) => setPage(id)}
+        onSelectPatient={(p) => {
+          notify(`Selected ${p.full_name} (${p.uhid})`);
+          setPage(visibleNav.some((n) => n.id === "opd") ? "opd" : visibleNav[0]?.id || "overview");
+        }}
+      />
 
       {toast && <div className="toast-float">{toast}</div>}
     </div>

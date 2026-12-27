@@ -19,6 +19,7 @@ import (
 	"github.com/stratedge/vaidya-nidhi-server/docs"
 	"github.com/stratedge/vaidya-nidhi-server/files"
 	"github.com/stratedge/vaidya-nidhi-server/finance"
+	"github.com/stratedge/vaidya-nidhi-server/hospitalops"
 	"github.com/stratedge/vaidya-nidhi-server/mobile"
 	"github.com/stratedge/vaidya-nidhi-server/notifications"
 	"github.com/stratedge/vaidya-nidhi-server/operations"
@@ -69,6 +70,14 @@ func Run() {
 	if err := initializeDatabase(ctx, pool); err != nil {
 		logger.Fatalf("initialize database: %v", err)
 	}
+	runtimePool := pool
+	if appDBURL := os.Getenv("APP_DATABASE_URL"); appDBURL != "" {
+		if rp, err := connectDatabase(ctx, appDBURL); err == nil {
+			runtimePool = rp
+			defer runtimePool.Close()
+			logger.Printf("runtime DB pool connected using non-superuser APP_DATABASE_URL (strict RLS enforced)")
+		}
+	}
 
 	uploadDir := os.Getenv("UPLOAD_DIR")
 	if uploadDir == "" {
@@ -77,9 +86,9 @@ func Run() {
 	_ = os.MkdirAll(uploadDir, 0o750)
 
 	redisClient := platform.NewRedisClient(os.Getenv("REDIS_URL"))
-	notifSvc := notifications.NewService(pool, logger)
+	notifSvc := notifications.NewService(runtimePool, logger)
 	shared := &platform.App{
-		Pool:          pool,
+		Pool:          runtimePool,
 		Redis:         redisClient,
 		Logger:        logger,
 		UploadDir:     uploadDir,
@@ -95,12 +104,14 @@ func Run() {
 		if r.URL.Query().Get("details") == "1" {
 			redisOK := redisClient != nil && redisClient.Ping(r.Context()) == nil
 			platform.WriteJSON(w, http.StatusOK, map[string]any{
-				"status":   map[bool]string{true: "ok", false: "degraded"}[dbErr == nil],
-				"database": map[bool]string{true: "ok", false: "error"}[dbErr == nil],
-				"redis":    map[bool]string{true: "ok", false: "unavailable"}[redisOK],
-				"orthanc":  shared.OrthancURL != "",
-				"fcm":      notifSvc.Configured(),
-				"service":  "vaidya-nidhi-api",
+				"status":     map[bool]string{true: "ok", false: "degraded"}[dbErr == nil],
+				"database":   map[bool]string{true: "ok", false: "error"}[dbErr == nil],
+				"strict_rls": os.Getenv("APP_DATABASE_URL") != "",
+				"redis":      map[bool]string{true: "ok", false: "unavailable"}[redisOK],
+				"orthanc":    shared.OrthancURL != "",
+				"fcm":        notifSvc.Configured(),
+				"workers":    shared.Heartbeats(),
+				"service":    "vaidya-nidhi-api",
 			})
 			return
 		}
@@ -112,13 +123,15 @@ func Run() {
 	})
 
 	docs.RegisterRoutes(mux)
-	authSvc := auth.NewService(cookieSecure, logger, pool)
+	authSvc := auth.NewService(cookieSecure, logger, runtimePool)
 	authSvc.RegisterRoutes(mux)
 	tenants.RegisterRoutes(mux, shared)
 	clinical.RegisterRoutes(mux, shared)
+	clinical.RegisterPhase2Routes(mux, shared)
 	pharmacy.RegisterRoutes(mux, shared)
 	finance.RegisterRoutes(mux, shared)
 	operations.RegisterRoutes(mux, shared)
+	hospitalops.RegisterRoutes(mux, shared)
 	specialties.RegisterRoutes(mux, shared)
 	notifSvc.RegisterRoutes(mux)
 	ai.RegisterRoutes(mux, shared)
@@ -144,6 +157,7 @@ func Run() {
 
 	stopCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	notifSvc.StartReminderWorker(stopCtx, shared)
 	go func() {
 		logger.Printf("Vaidya Nidhi API listening on %s", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

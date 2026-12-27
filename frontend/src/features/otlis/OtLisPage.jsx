@@ -7,7 +7,38 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
   const [otOpen, setOtOpen] = useState(false);
   const [icuOpen, setIcuOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
+  const [whoTarget, setWhoTarget] = useState(null);
+  const [whoForm, setWhoForm] = useState({ sign_in_identity: false, sign_in_consent: false, time_out_site_marked: false, time_out_antibiotic: false, sign_out_sponge_count: false, sign_out_specimen_labeled: false, status: "PreOp" });
   const [otForm, setOtForm] = useState({ patient_id: "", ot_room: "OT-1", procedure_name: "", cssd_tray_code: "CSSD-GEN-101" });
+
+  function openWHO(o) {
+    setWhoTarget(o);
+    let parsed = {};
+    try { parsed = typeof o.who_checklist === "string" ? JSON.parse(o.who_checklist || "{}") : (o.who_checklist || {}); } catch {}
+    setWhoForm({
+      sign_in_identity: Boolean(parsed.sign_in_identity),
+      sign_in_consent: Boolean(parsed.sign_in_consent),
+      time_out_site_marked: Boolean(parsed.time_out_site_marked),
+      time_out_antibiotic: Boolean(parsed.time_out_antibiotic),
+      sign_out_sponge_count: Boolean(parsed.sign_out_sponge_count),
+      sign_out_specimen_labeled: Boolean(parsed.sign_out_specimen_labeled),
+      status: o.status || "PreOp",
+    });
+  }
+
+  async function saveWHO() {
+    if (!whoTarget) return;
+    try {
+      const { status, ...who_checklist } = whoForm;
+      await request(`/api/clinical/ot/${whoTarget.id}/who-checklist`, {
+        method: "PATCH",
+        body: JSON.stringify({ who_checklist, status }),
+      });
+      notify("WHO Surgical Safety Checklist saved");
+      setWhoTarget(null);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
   const [icuForm, setIcuForm] = useState({ admission_id: "", ventilator_mode: "AC/VC", fio2: 40, spo2: 98, bp_systolic: 120, bp_diastolic: 80, heart_rate: 76, urine_output_ml: 450, notes: "" });
   const [diagForm, setDiagForm] = useState({ patient_id: "", order_kind: "LIS", test_name: "CBC + CRP", is_home_collection: false, collection_address: "" });
 
@@ -80,8 +111,8 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
       {tab === "ot" && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>OT Room</th><th>Patient</th><th>Procedure</th><th>Surgeon</th><th>CSSD Tray</th><th>Status</th></tr></thead>
-            <tbody>{otList.map((o) => <tr key={o.id}><td><strong>{o.ot_room}</strong></td><td>{o.patient_name}</td><td>{o.procedure_name}</td><td>{o.surgeon_username}</td><td><span className="badge badge-brand">{o.cssd_tray_code}</span></td><td><StatusBadge status={o.status} /></td></tr>)}</tbody>
+            <thead><tr><th>OT Room</th><th>Patient</th><th>Procedure</th><th>Surgeon</th><th>CSSD Tray</th><th>Status</th><th>WHO Safety</th></tr></thead>
+            <tbody>{otList.map((o) => <tr key={o.id}><td><strong>{o.ot_room}</strong></td><td>{o.patient_name}</td><td>{o.procedure_name}</td><td>{o.surgeon_username}</td><td><span className="badge badge-brand">{o.cssd_tray_code}</span></td><td><StatusBadge status={o.status} /></td><td><button className="btn" onClick={() => openWHO(o)}>WHO Checklist</button></td></tr>)}</tbody>
           </table>
         </div>
       )}
@@ -148,6 +179,26 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
           <label className="row"><input type="checkbox" checked={diagForm.is_home_collection} onChange={(e) => setDiagForm({ ...diagForm, is_home_collection: e.target.checked })} /> Assign Home Collection (Phlebotomist App)</label>
           <button className="btn btn-primary" type="submit">Generate Barcode & Order</button>
         </form>
+      </Modal>
+
+      <Modal open={Boolean(whoTarget)} title={`WHO Surgical Safety Checklist — ${whoTarget?.procedure_name || ""}`} onClose={() => setWhoTarget(null)}>
+        <div className="grid" style={{ gap: 8 }}>
+          <strong>Sign In</strong>
+          <label className="row"><input type="checkbox" checked={whoForm.sign_in_identity} onChange={(e) => setWhoForm({ ...whoForm, sign_in_identity: e.target.checked })} /> Patient identity & site verified</label>
+          <label className="row"><input type="checkbox" checked={whoForm.sign_in_consent} onChange={(e) => setWhoForm({ ...whoForm, sign_in_consent: e.target.checked })} /> Surgical & anesthesia consent signed</label>
+          <strong className="mt-1">Time Out</strong>
+          <label className="row"><input type="checkbox" checked={whoForm.time_out_site_marked} onChange={(e) => setWhoForm({ ...whoForm, time_out_site_marked: e.target.checked })} /> Surgical site marked</label>
+          <label className="row"><input type="checkbox" checked={whoForm.time_out_antibiotic} onChange={(e) => setWhoForm({ ...whoForm, time_out_antibiotic: e.target.checked })} /> Prophylactic antibiotic given</label>
+          <strong className="mt-1">Sign Out</strong>
+          <label className="row"><input type="checkbox" checked={whoForm.sign_out_sponge_count} onChange={(e) => setWhoForm({ ...whoForm, sign_out_sponge_count: e.target.checked })} /> Instrument / sponge count correct</label>
+          <label className="row"><input type="checkbox" checked={whoForm.sign_out_specimen_labeled} onChange={(e) => setWhoForm({ ...whoForm, sign_out_specimen_labeled: e.target.checked })} /> Specimen labeled & logged</label>
+          <Field label="OT Status">
+            <select className="input" value={whoForm.status} onChange={(e) => setWhoForm({ ...whoForm, status: e.target.value })}>
+              <option>Scheduled</option><option>PreOp</option><option>InSurgery</option><option>Completed</option>
+            </select>
+          </Field>
+          <button className="btn btn-primary" onClick={saveWHO}>Save WHO Checklist</button>
+        </div>
       </Modal>
     </div>
   );
