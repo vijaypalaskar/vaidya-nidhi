@@ -353,6 +353,9 @@ func (h *handler) updateBedStatus(w http.ResponseWriter, r *http.Request) {
 		platform.DatabaseError(h.Logger, w, "update bed status", err)
 		return
 	}
+	if h.Redis != nil {
+		_ = h.Redis.Publish(r.Context(), "queue:"+id.TenantID, fmt.Sprintf(`{"event":"bed_status","bed_id":%d,"status":"%s"}`, bedID, in.Status))
+	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"bed_id": bedID, "status": in.Status})
 }
 
@@ -504,6 +507,9 @@ func (h *handler) dischargePatient(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.Notifications != nil {
 		_ = h.Notifications.SendToRole(r.Context(), id.TenantID, "Housekeeping", "Bed Turnaround Alert", "Patient discharged. Please clean & mark bed ready.")
+	}
+	if h.Redis != nil {
+		_ = h.Redis.Publish(r.Context(), "queue:"+id.TenantID, fmt.Sprintf(`{"event":"discharge","admission_id":%d,"gate_pass":"%s"}`, aid, gatePass))
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"admission_id": aid, "gate_pass_code": gatePass, "bed_status": "Cleaning"})
 }
@@ -722,6 +728,9 @@ func (h *handler) updateDiagnostic(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.DatabaseError(h.Logger, w, "update diagnostic", err)
 		return
+	}
+	if h.Redis != nil {
+		_ = h.Redis.Publish(r.Context(), "queue:"+id.TenantID, fmt.Sprintf(`{"event":"diagnostic_update","id":%d,"status":"%s"}`, did, in.Status))
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": did, "status": in.Status})
 }

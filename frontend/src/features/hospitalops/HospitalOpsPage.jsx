@@ -138,12 +138,12 @@ export function HospitalOpsPage({ session, notify }) {
   }
 
   const tabs = [
-    canAssets && { id: "assets", label: `Biomedical AMC (${assets.length})` },
-    canHelpdesk && { id: "helpdesk", label: `Helpdesk (${tickets.length})` },
-    canNotices && { id: "notices", label: `Notices (${notices.length})` },
-    canVouchers && { id: "vouchers", label: `Expense Vouchers (${vouchers.length})` },
-    canPolicies && { id: "policies", label: `Alert Policies (${policies.length})` },
-    canAdmin && { id: "reminders", label: `Reminders (${reminders.length})` },
+    canAssets && { id: "assets", label: `Equipment & AMC (${assets.length})` },
+    canHelpdesk && { id: "helpdesk", label: `Complaints & Helpdesk (${tickets.length})` },
+    canNotices && { id: "notices", label: `Staff Notices (${notices.length})` },
+    canVouchers && { id: "vouchers", label: `Petty Cash (${vouchers.length})` },
+    canPolicies && { id: "policies", label: `Notification Rules (${policies.length})` },
+    canAdmin && { id: "reminders", label: `Patient Reminders (${reminders.length})` },
   ].filter(Boolean);
 
   return (

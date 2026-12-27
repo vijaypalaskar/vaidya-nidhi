@@ -30,6 +30,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("GET /api/finance/invoices/export.csv", h.exportInvoicesCSV)
 	mux.HandleFunc("POST /api/finance/invoices", h.createInvoice)
 	mux.HandleFunc("POST /api/finance/invoices/{id}/pay-manual", h.payManual)
+	mux.HandleFunc("PATCH /api/finance/invoices/{id}/claim-stage", h.updateClaimStage)
 	mux.HandleFunc("GET /api/finance/ledger", h.listLedger)
 	mux.HandleFunc("POST /api/finance/razorpay/create-order", h.createRazorpayOrder)
 	mux.HandleFunc("POST /api/finance/razorpay/verify", h.verifyRazorpayPayment)
@@ -45,7 +46,8 @@ func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
 			SELECT i.id, i.invoice_number, COALESCE(p.full_name,'Walk-in'), i.department, i.total_paise, i.paid_paise,
-			       i.payer_type, i.tpa_name, i.tpa_status, i.doctor_username, i.doctor_share_paise, i.status, i.created_at
+			       i.payer_type, i.tpa_name, i.tpa_status, i.doctor_username, i.doctor_share_paise, i.status, i.created_at,
+			       i.patient_share_paise, i.payer_share_paise, i.claim_stage, i.preauth_no, i.claim_notes
 			FROM invoices i LEFT JOIN patients p ON p.id = i.patient_id
 			WHERE i.tenant_id = $1::uuid ORDER BY i.created_at DESC LIMIT 200
 		`, id.TenantID)
@@ -54,15 +56,17 @@ func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var iid, tot, paid, dshare int64
-			var invNo, pname, dept, payer, tpa, tpaSt, doc, st string
+			var iid, tot, paid, dshare, patShare, payerShare int64
+			var invNo, pname, dept, payer, tpa, tpaSt, doc, st, cStage, preAuth, cNotes string
 			var ca time.Time
-			if rows.Scan(&iid, &invNo, &pname, &dept, &tot, &paid, &payer, &tpa, &tpaSt, &doc, &dshare, &st, &ca) == nil {
+			if rows.Scan(&iid, &invNo, &pname, &dept, &tot, &paid, &payer, &tpa, &tpaSt, &doc, &dshare, &st, &ca, &patShare, &payerShare, &cStage, &preAuth, &cNotes) == nil {
 				items = append(items, map[string]any{
 					"id": iid, "invoice_number": invNo, "patient_name": pname, "department": dept,
 					"total_inr": float64(tot) / 100.0, "paid_inr": float64(paid) / 100.0,
 					"balance_inr": float64(tot-paid) / 100.0, "payer_type": payer, "tpa_name": tpa,
 					"tpa_status": tpaSt, "doctor_username": doc, "doctor_share_inr": float64(dshare) / 100.0,
+					"patient_share_inr": float64(patShare) / 100.0, "payer_share_inr": float64(payerShare) / 100.0,
+					"claim_stage": cStage, "preauth_no": preAuth, "claim_notes": cNotes,
 					"status": st, "created_at": ca,
 				})
 			}
@@ -83,6 +87,8 @@ func (h *handler) createInvoice(w http.ResponseWriter, r *http.Request) {
 		DiscountINR     float64         `json:"discount_inr"`
 		PayerType       string          `json:"payer_type"`
 		TPAName         string          `json:"tpa_name"`
+		PatientShareINR float64         `json:"patient_share_inr"`
+		PayerShareINR   float64         `json:"payer_share_inr"`
 		DoctorUsername  string          `json:"doctor_username"`
 		DoctorSharePct  float64         `json:"doctor_share_pct"`
 	}
@@ -102,15 +108,28 @@ func (h *handler) createInvoice(w http.ResponseWriter, r *http.Request) {
 	if tot < 0 {
 		tot = 0
 	}
+	patShare := int64(math.Round(in.PatientShareINR * 100))
+	payerShare := int64(math.Round(in.PayerShareINR * 100))
+	if patShare == 0 && payerShare == 0 {
+		if in.PayerType == "TPA" || in.PayerType == "MJPJAY" {
+			payerShare = tot
+		} else {
+			patShare = tot
+		}
+	}
+	claimStage := "None"
+	if in.PayerType == "TPA" || in.PayerType == "MJPJAY" || in.PayerType == "Split" {
+		claimStage = "PreAuth"
+	}
 	docShare := int64(math.Round(float64(sub) * (in.DoctorSharePct / 100.0)))
 	invNo := fmt.Sprintf("INV-%s", time.Now().Format("060102150405"))
 	var iid int64
 	err := platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `
-			INSERT INTO invoices (tenant_id, invoice_number, patient_id, department, line_items, subtotal_paise, gst_paise, discount_paise, total_paise, payer_type, tpa_name, doctor_username, doctor_share_paise, created_by)
-			VALUES ($1::uuid, $2, NULLIF($3,0), $4, COALESCE($5,'[]'::jsonb), $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			INSERT INTO invoices (tenant_id, invoice_number, patient_id, department, line_items, subtotal_paise, gst_paise, discount_paise, total_paise, payer_type, tpa_name, doctor_username, doctor_share_paise, patient_share_paise, payer_share_paise, claim_stage, created_by)
+			VALUES ($1::uuid, $2, NULLIF($3,0), $4, COALESCE($5,'[]'::jsonb), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 			RETURNING id
-		`, id.TenantID, invNo, in.PatientID, in.Department, in.LineItems, sub, gst, disc, tot, in.PayerType, in.TPAName, in.DoctorUsername, docShare, id.Username).Scan(&iid); err != nil {
+		`, id.TenantID, invNo, in.PatientID, in.Department, in.LineItems, sub, gst, disc, tot, in.PayerType, in.TPAName, in.DoctorUsername, docShare, patShare, payerShare, claimStage, id.Username).Scan(&iid); err != nil {
 			return err
 		}
 		// Double-entry immutable ledger posting
@@ -174,6 +193,74 @@ func (h *handler) payManual(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"receipt_no": vno, "amount_inr": in.AmountINR, "mode": in.Mode})
+}
+
+func (h *handler) updateClaimStage(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	invID, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid invoice id")
+		return
+	}
+	var in struct {
+		ClaimStage      string  `json:"claim_stage"` // None | PreAuth | Query | Approved | Settled | Rejected
+		PreAuthNo       string  `json:"preauth_no"`
+		ClaimNotes      string  `json:"claim_notes"`
+		TPAName         string  `json:"tpa_name"`
+		PatientShareINR float64 `json:"patient_share_inr"`
+		PayerShareINR   float64 `json:"payer_share_inr"`
+	}
+	if !platform.DecodeJSON(w, r, 16<<10, &in) {
+		return
+	}
+	allowed := map[string]bool{"None": true, "PreAuth": true, "Query": true, "Approved": true, "Settled": true, "Rejected": true}
+	if !allowed[in.ClaimStage] {
+		platform.WriteError(w, http.StatusBadRequest, "invalid claim_stage")
+		return
+	}
+	patShare := int64(math.Round(in.PatientShareINR * 100))
+	payerShare := int64(math.Round(in.PayerShareINR * 100))
+	err = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		var tot, paid int64
+		if err := tx.QueryRow(r.Context(), `
+			UPDATE invoices
+			SET claim_stage = $3,
+			    tpa_status = $3,
+			    preauth_no = COALESCE(NULLIF($4,''), preauth_no),
+			    claim_notes = COALESCE(NULLIF($5,''), claim_notes),
+			    tpa_name = COALESCE(NULLIF($6,''), tpa_name),
+			    patient_share_paise = CASE WHEN $7 > 0 OR $8 > 0 THEN $7 ELSE patient_share_paise END,
+			    payer_share_paise = CASE WHEN $7 > 0 OR $8 > 0 THEN $8 ELSE payer_share_paise END
+			WHERE tenant_id = $1::uuid AND id = $2
+			RETURNING total_paise, paid_paise
+		`, id.TenantID, invID, in.ClaimStage, in.PreAuthNo, in.ClaimNotes, in.TPAName, patShare, payerShare).Scan(&tot, &paid); err != nil {
+			return err
+		}
+		if in.ClaimStage == "Settled" && tot > paid {
+			rem := tot - paid
+			if payerShare > 0 && payerShare < rem {
+				rem = payerShare
+			}
+			vno := fmt.Sprintf("TPA-%s", time.Now().Format("060102150405"))
+			_, _ = tx.Exec(r.Context(), `
+				UPDATE invoices SET paid_paise = LEAST(total_paise, paid_paise + $3),
+				    status = CASE WHEN paid_paise + $3 >= total_paise THEN 'Paid' ELSE 'PartiallyPaid' END
+				WHERE tenant_id = $1::uuid AND id = $2
+			`, id.TenantID, invID, rem)
+			_, _ = tx.Exec(r.Context(), `
+				INSERT INTO ledger_entries (tenant_id, voucher_no, account_code, account_name, entry_type, amount_paise, reference_type, reference_id, narration, posted_by)
+				VALUES
+					($1::uuid, $2, '1015', 'Bank - TPA/MJPJAY Settlement', 'DEBIT', $3, 'CLAIM', $4, 'Claim settled', $5),
+					($1::uuid, $2, '1200', 'Accounts Receivable - Patients', 'CREDIT', $3, 'CLAIM', $4, 'Claim settled', $5)
+			`, id.TenantID, vno, rem, fmt.Sprintf("%d", invID), id.Username)
+		}
+		return nil
+	})
+	if err != nil {
+		platform.DatabaseError(h.Logger, w, "update claim stage", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": invID, "claim_stage": in.ClaimStage})
 }
 
 func (h *handler) listLedger(w http.ResponseWriter, r *http.Request) {

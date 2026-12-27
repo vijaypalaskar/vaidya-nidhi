@@ -426,6 +426,7 @@ func (h *handler) saveRolePerm(w http.ResponseWriter, r *http.Request) {
 		platform.DatabaseError(h.Logger, w, "save role permissions", err)
 		return
 	}
+	auth.InvalidateRolePermCache(id.TenantID, role)
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"role": role, "saved": true})
 }
 

@@ -136,7 +136,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			platform.WriteError(w, http.StatusUnauthorized, "session expired or invalid")
 			return
 		}
-		if !CanAccess(id.Role, r.Method, r.URL.Path) {
+		if !s.canAccessDynamic(r.Context(), id.TenantID, id.Role, r.Method, r.URL.Path) {
 			platform.WriteError(w, http.StatusForbidden, "role not permitted for this action")
 			return
 		}

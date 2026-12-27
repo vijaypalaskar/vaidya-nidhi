@@ -2,13 +2,20 @@
 package tenants
 
 import (
+	"crypto/rand"
+	"encoding/csv"
+	"fmt"
+	"math/big"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stratedge/vaidya-nidhi-server/auth"
 	"github.com/stratedge/vaidya-nidhi-server/platform"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type handler struct{ *platform.App }
@@ -21,8 +28,10 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("POST /api/tenants", h.createTenant)
 	mux.HandleFunc("PUT /api/tenants/{id}/specialties", h.toggleSpecialty)
 	mux.HandleFunc("POST /api/tenants/migrate-legacy", h.migrateLegacy)
+	mux.HandleFunc("POST /api/tenants/migrate-legacy/upload", h.migrateLegacyUpload)
 	mux.HandleFunc("GET /api/public/hospitals/{slug}", h.publicHospital)
 	mux.HandleFunc("POST /api/public/hospitals/{slug}/book", h.publicBookOPD)
+	mux.HandleFunc("POST /api/public/hospitals/{slug}/report-otp", h.publicReportOTP)
 	mux.HandleFunc("POST /api/public/hospitals/{slug}/report-lookup", h.publicReportLookup)
 }
 
@@ -283,7 +292,132 @@ func (h *handler) publicBookOPD(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *handler) publicReportLookup(w http.ResponseWriter, r *http.Request) {
+func (h *handler) migrateLegacyUpload(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "upload CSV or SQL dump as multipart 'file' (max 5 MB)")
+		return
+	}
+	tenantSlug := strings.TrimSpace(r.FormValue("tenant_slug"))
+	sourceSys := strings.TrimSpace(r.FormValue("source_system"))
+	dryRun := strings.EqualFold(r.FormValue("dry_run"), "true") || r.FormValue("dry_run") == "1"
+	if tenantSlug == "" {
+		tenantSlug = "endoworld"
+	}
+	var tid, prefix string
+	if err := h.Pool.QueryRow(r.Context(), `SELECT id::text, receipt_prefix FROM tenants WHERE LOWER(slug) = LOWER($1)`, tenantSlug).Scan(&tid, &prefix); err != nil {
+		platform.WriteError(w, http.StatusNotFound, "target tenant not found")
+		return
+	}
+	f, hdr, err := r.FormFile("file")
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "missing 'file' field")
+		return
+	}
+	defer f.Close()
+
+	type migRow struct {
+		FullName string
+		Phone    string
+		Age      int
+		Gender   string
+		UHID     string
+	}
+	rows := make([]migRow, 0)
+	skipped := 0
+
+	if strings.HasSuffix(strings.ToLower(hdr.Filename), ".sql") {
+		buf := make([]byte, 5<<20)
+		n, _ := f.Read(buf)
+		for _, line := range strings.Split(string(buf[:n]), "\n") {
+			u := strings.ToUpper(line)
+			if !strings.Contains(u, "INSERT") || !strings.Contains(u, "VALUES") {
+				continue
+			}
+			idx := strings.Index(u, "VALUES")
+			part := strings.TrimSpace(line[idx+6:])
+			part = strings.Trim(part, "(); \r\t")
+			cols := strings.Split(part, ",")
+			if len(cols) < 2 {
+				skipped++
+				continue
+			}
+			clean := func(s string) string { return strings.Trim(strings.TrimSpace(s), "'\"") }
+			mr := migRow{FullName: clean(cols[0]), Phone: clean(cols[1]), Gender: "Other"}
+			if len(cols) > 2 {
+				mr.Age, _ = strconv.Atoi(clean(cols[2]))
+			}
+			if len(cols) > 3 && clean(cols[3]) != "" {
+				mr.Gender = clean(cols[3])
+			}
+			if mr.FullName == "" || mr.Phone == "" {
+				skipped++
+				continue
+			}
+			rows = append(rows, mr)
+		}
+	} else {
+		recs, err := csv.NewReader(f).ReadAll()
+		if err != nil || len(recs) < 2 {
+			platform.WriteError(w, http.StatusBadRequest, "CSV must have header + at least 1 data row (FullName,Phone,Age,Gender,UHID)")
+			return
+		}
+		for _, rec := range recs[1:] {
+			if len(rec) < 2 {
+				skipped++
+				continue
+			}
+			mr := migRow{FullName: strings.TrimSpace(rec[0]), Phone: strings.TrimSpace(rec[1]), Gender: "Other"}
+			if len(rec) > 2 {
+				mr.Age, _ = strconv.Atoi(strings.TrimSpace(rec[2]))
+			}
+			if len(rec) > 3 && strings.TrimSpace(rec[3]) != "" {
+				mr.Gender = strings.TrimSpace(rec[3])
+			}
+			if len(rec) > 4 {
+				mr.UHID = strings.TrimSpace(rec[4])
+			}
+			if mr.FullName == "" || mr.Phone == "" {
+				skipped++
+				continue
+			}
+			rows = append(rows, mr)
+		}
+	}
+
+	imported := 0
+	if !dryRun && len(rows) > 0 {
+		_ = platform.WithTenantTx(r.Context(), h.Pool, tid, func(tx pgx.Tx) error {
+			for i, mr := range rows {
+				uhid := mr.UHID
+				if uhid == "" {
+					uhid = fmt.Sprintf("%s-MIG-%s-%d", prefix, time.Now().Format("0601021504"), i+1)
+				}
+				tag, err := tx.Exec(r.Context(), `
+					INSERT INTO patients (tenant_id, uhid, full_name, phone, age_years, gender)
+					VALUES ($1::uuid, $2, $3, $4, $5, $6)
+					ON CONFLICT (tenant_id, uhid) DO NOTHING
+				`, tid, uhid, mr.FullName, mr.Phone, mr.Age, mr.Gender)
+				if err != nil || tag.RowsAffected() == 0 {
+					skipped++
+					continue
+				}
+				imported++
+			}
+			return nil
+		})
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{
+		"source_system": sourceSys,
+		"tenant_slug":   tenantSlug,
+		"dry_run":       dryRun,
+		"parsed_rows":   len(rows),
+		"imported":      imported,
+		"skipped":       skipped,
+	})
+}
+
+func (h *handler) publicReportOTP(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.PathValue("slug"))
 	var in struct {
 		UHID  string `json:"uhid"`
@@ -297,6 +431,87 @@ func (h *handler) publicReportLookup(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusNotFound, "hospital not found")
 		return
 	}
+	var exists bool
+	_ = platform.WithTenantTx(r.Context(), h.Pool, tid, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM patients WHERE tenant_id = $1::uuid AND LOWER(uhid) = LOWER($2) AND phone = $3)
+		`, tid, strings.TrimSpace(in.UHID), strings.TrimSpace(in.Phone)).Scan(&exists)
+	})
+	if !exists {
+		platform.WriteError(w, http.StatusNotFound, "no matching UHID and mobile number found")
+		return
+	}
+	code := "123456"
+	isProd := strings.EqualFold(os.Getenv("APP_ENV"), "production")
+	if isProd {
+		n, err := rand.Int(rand.Reader, big.NewInt(900000))
+		if err == nil {
+			code = fmt.Sprintf("%06d", n.Int64()+100000)
+		}
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(code), bcrypt.DefaultCost)
+	if err != nil {
+		platform.WriteError(w, http.StatusInternalServerError, "could not generate OTP")
+		return
+	}
+	_, err = h.Pool.Exec(r.Context(), `
+		INSERT INTO otp_challenges (tenant_id, phone, code_hash, attempts, expires_at)
+		VALUES ($1::uuid, $2, $3, 0, NOW() + INTERVAL '10 minutes')
+	`, tid, strings.TrimSpace(in.Phone), string(hash))
+	if err != nil {
+		platform.DatabaseError(h.Logger, w, "create report otp", err)
+		return
+	}
+	resp := map[string]any{"sent": true, "message": "OTP sent to registered mobile number"}
+	if !isProd {
+		resp["dev_code"] = code
+	}
+	platform.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (h *handler) publicReportLookup(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	var in struct {
+		UHID    string `json:"uhid"`
+		Phone   string `json:"phone"`
+		OTPCode string `json:"otp_code"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	if strings.TrimSpace(in.OTPCode) == "" {
+		platform.WriteError(w, http.StatusUnauthorized, "OTP verification required (request via /report-otp)")
+		return
+	}
+	var tid string
+	if err := h.Pool.QueryRow(r.Context(), `SELECT id::text FROM tenants WHERE LOWER(slug) = LOWER($1)`, slug).Scan(&tid); err != nil {
+		platform.WriteError(w, http.StatusNotFound, "hospital not found")
+		return
+	}
+	var otpID int64
+	var codeHash string
+	var attempts int
+	err := h.Pool.QueryRow(r.Context(), `
+		SELECT id, code_hash, attempts FROM otp_challenges
+		WHERE tenant_id = $1::uuid AND phone = $2 AND consumed = FALSE AND expires_at > NOW()
+		ORDER BY created_at DESC LIMIT 1
+	`, tid, strings.TrimSpace(in.Phone)).Scan(&otpID, &codeHash, &attempts)
+	if err != nil {
+		platform.WriteError(w, http.StatusUnauthorized, "OTP expired or not requested")
+		return
+	}
+	if attempts >= 5 {
+		_, _ = h.Pool.Exec(r.Context(), `UPDATE otp_challenges SET consumed = TRUE WHERE id = $1`, otpID)
+		platform.WriteError(w, http.StatusTooManyRequests, "too many OTP attempts; request a new OTP")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(codeHash), []byte(strings.TrimSpace(in.OTPCode))) != nil {
+		_, _ = h.Pool.Exec(r.Context(), `UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = $1`, otpID)
+		platform.WriteError(w, http.StatusUnauthorized, "invalid OTP code")
+		return
+	}
+	_, _ = h.Pool.Exec(r.Context(), `UPDATE otp_challenges SET consumed = TRUE WHERE id = $1`, otpID)
+
 	items := make([]map[string]any, 0)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, tid, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `
@@ -319,5 +534,5 @@ func (h *handler) publicReportLookup(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-	platform.WriteJSON(w, http.StatusOK, map[string]any{"uhid": in.UHID, "reports": items})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"uhid": in.UHID, "verified": true, "reports": items})
 }

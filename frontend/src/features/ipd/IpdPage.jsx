@@ -240,7 +240,7 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
         </div>
       </Modal>
 
-      <Modal open={Boolean(checkTarget)} title={`Admit & 5-Dept Discharge Checklists — ${checkTarget?.ipd_number || ""}`} onClose={() => setCheckTarget(null)}>
+      <Modal open={Boolean(checkTarget)} title={`Admission & Discharge Checklist — ${checkTarget?.ipd_number || ""}`} onClose={() => setCheckTarget(null)}>
         <div className="grid grid-2" style={{ gap: 16 }}>
           <div>
             <h4>Admit Checklist</h4>
@@ -254,7 +254,7 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
             </div>
           </div>
           <div>
-            <h4>Discharge Clearance (Locks Gate-Pass)</h4>
+            <h4>Discharge Clearance</h4>
             <div className="grid mt-1" style={{ gap: 8 }}>
               {["doctor", "nursing", "pharmacy", "billing", "security"].map((dept) => (
                 <label key={dept} className="row" style={{ fontSize: 13 }}>
@@ -268,7 +268,7 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
         <button className="btn btn-primary mt-3" onClick={saveChecklists}>Save Checklists</button>
       </Modal>
 
-      <Modal open={Boolean(nursingTarget)} title={`Nursing Vitals, Fluid I/O & MAR — ${nursingTarget?.patient_name || ""}`} onClose={() => setNursingTarget(null)}>
+      <Modal open={Boolean(nursingTarget)} title={`Nursing Chart — ${nursingTarget?.patient_name || ""}`} onClose={() => setNursingTarget(null)}>
         <div className="grid grid-2" style={{ gap: 14 }}>
           <form onSubmit={saveVitals} className="grid" style={{ gap: 8 }}>
             <h4>Record Vitals / Fluid I/O</h4>

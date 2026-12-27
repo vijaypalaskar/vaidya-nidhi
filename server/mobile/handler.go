@@ -17,9 +17,13 @@ type handler struct{ *platform.App }
 // RegisterRoutes mounts all /api/mobile/* endpoints.
 func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h := &handler{App: app}
-	// 1. Consumer Platform App (Health Locker, QR Hospital Mode, ABHA PHR)
+	// 1. Consumer Platform App (Health Locker, QR Hospital Mode, ABHA PHR, Live Trackers)
 	mux.HandleFunc("GET /api/mobile/consumer/locker", h.consumerLocker)
 	mux.HandleFunc("GET /api/mobile/consumer/hospital/{slug}", h.consumerQRHospital)
+	mux.HandleFunc("GET /api/mobile/consumer/care-items", h.listCareItems)
+	mux.HandleFunc("POST /api/mobile/consumer/care-items", h.createCareItem)
+	mux.HandleFunc("PATCH /api/mobile/consumer/care-items/{id}", h.updateCareItem)
+	mux.HandleFunc("DELETE /api/mobile/consumer/care-items/{id}", h.deleteCareItem)
 	// 2. Doctor Companion App
 	mux.HandleFunc("GET /api/mobile/doctor/summary", h.doctorSummary)
 	// 3. Hospital Field Ops App (Role-adaptive: Security, Housekeeping, Canteen, Phlebotomist)
@@ -159,4 +163,114 @@ func (h *handler) triggerCodeVioletSOS(w http.ResponseWriter, r *http.Request) {
 		_ = h.Notifications.SendToRole(r.Context(), id.TenantID, "Security", "CODE VIOLET SOS", "Respond immediately to "+in.Location)
 	}
 	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": eid, "alert": "CodeVioletSOS", "status": "Active"})
+}
+
+func (h *handler) listCareItems(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	kindFilter := r.URL.Query().Get("kind")
+	items := make([]map[string]any, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		q := `SELECT id, kind, member_name, title, schedule_info, status, meta, created_at
+		      FROM consumer_care_items
+		      WHERE tenant_id = $1::uuid AND owner_username = $2 AND ($3 = '' OR kind = $3)
+		      ORDER BY created_at DESC LIMIT 100`
+		rows, err := tx.Query(r.Context(), q, id.TenantID, id.Username, kindFilter)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var cid int64
+			var kind, mem, title, sched, st string
+			var meta json.RawMessage
+			var ca time.Time
+			if rows.Scan(&cid, &kind, &mem, &title, &sched, &st, &meta, &ca) == nil {
+				items = append(items, map[string]any{"id": cid, "kind": kind, "member_name": mem, "title": title, "schedule_info": sched, "status": st, "meta": meta, "created_at": ca})
+			}
+		}
+		return nil
+	})
+	platform.WriteJSON(w, http.StatusOK, items)
+}
+
+func (h *handler) createCareItem(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	var in struct {
+		Kind         string          `json:"kind"` // Vaccine | PillReminder | ABHACard
+		MemberName   string          `json:"member_name"`
+		Title        string          `json:"title"`
+		ScheduleInfo string          `json:"schedule_info"`
+		Status       string          `json:"status"`
+		Meta         json.RawMessage `json:"meta"`
+	}
+	if !platform.DecodeJSON(w, r, 16<<10, &in) {
+		return
+	}
+	if in.Kind != "Vaccine" && in.Kind != "PillReminder" && in.Kind != "ABHACard" {
+		platform.WriteError(w, http.StatusBadRequest, "kind must be Vaccine, PillReminder, or ABHACard")
+		return
+	}
+	if in.MemberName == "" {
+		in.MemberName = "Self"
+	}
+	if in.Status == "" {
+		in.Status = "Active"
+	}
+	var cid int64
+	err := platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `
+			INSERT INTO consumer_care_items (tenant_id, owner_username, kind, member_name, title, schedule_info, status, meta)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, COALESCE($8,'{}'::jsonb)) RETURNING id
+		`, id.TenantID, id.Username, in.Kind, in.MemberName, in.Title, in.ScheduleInfo, in.Status, in.Meta).Scan(&cid)
+	})
+	if err != nil {
+		platform.DatabaseError(h.Logger, w, "create care item", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": cid, "kind": in.Kind, "title": in.Title, "status": in.Status})
+}
+
+func (h *handler) updateCareItem(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	cid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid care item id")
+		return
+	}
+	var in struct {
+		Status       string `json:"status"`
+		ScheduleInfo string `json:"schedule_info"`
+	}
+	if !platform.DecodeJSON(w, r, 8<<10, &in) {
+		return
+	}
+	err = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `
+			UPDATE consumer_care_items
+			SET status = COALESCE(NULLIF($4,''), status),
+			    schedule_info = COALESCE(NULLIF($5,''), schedule_info),
+			    updated_at = NOW()
+			WHERE tenant_id = $1::uuid AND id = $2 AND owner_username = $3
+		`, id.TenantID, cid, id.Username, in.Status, in.ScheduleInfo)
+		return err
+	})
+	if err != nil {
+		platform.DatabaseError(h.Logger, w, "update care item", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": cid, "updated": true})
+}
+
+func (h *handler) deleteCareItem(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	cid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid care item id")
+		return
+	}
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `DELETE FROM consumer_care_items WHERE tenant_id = $1::uuid AND id = $2 AND owner_username = $3`, id.TenantID, cid, id.Username)
+		return err
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": cid})
 }

@@ -2,7 +2,7 @@
 
 A Dockerized, offline-first, multi-tenant healthcare SaaS platform modeled on the architecture and engineering conventions of [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva) — ready for development and live hospital demos in **Chhatrapati Sambhajinagar** (seeded with **Endoworld Hospital** and **Khandagle Hospital & Maternity**).
 
-> **Current live baseline (Phase 2):** **44 PostgreSQL tables** (`v1`–`v9`, **42 RLS tenant-scoped tables**, **non-superuser `vaidya_app` runtime role with `strict_rls: true`**) · **30 Palash-aligned hospital roles** · **React 19 code-split PWA (`React.lazy()`) + `Ctrl+K` Command Palette + SSE live stream** · **3 Flutter mobile flavors** (FCM, live QR scanner, voice notes, remote lab approvals, auto-sync offline queue) · **6/6 Go test packages PASS** · **14/14 smoke checks PASS**.
+> **Current live baseline (Phase 3):** **45 PostgreSQL tables** (`v1`–`v10`, **43 RLS tenant-scoped tables**, **non-superuser `vaidya_app` runtime role with `strict_rls: true`**) · **30/30 Palash-aligned hospital roles with pre-seeded demo logins & runtime `role_permissions` enforcement** · **True Redis Pub/Sub → SSE live fan-out** · **HL7 v2 / ASTM analyzer ingest** · **Real Palash CSV/SQL importer** · **OTP-gated report portal** · **Split-Bill & MJPJAY claim pipeline** · **3 Flutter mobile flavors** (incl. live Consumer Vaccine/Pill/ABHA trackers) · **7/7 Go test packages PASS** · **14/14 smoke checks PASS**.
 
 For full architecture diagrams, RLS schema tables, RBAC matrix, API contracts, hybrid AI BYOK strategy, specialty pack specs, and remaining production-hardening items, see the master engineering reference: **[developer_technical_documentation_vaidya_nidhi.md](developer_technical_documentation_vaidya_nidhi.md)**.
 

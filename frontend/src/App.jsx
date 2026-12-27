@@ -12,6 +12,7 @@ const OtLisPage = lazy(() => import("./features/otlis/OtLisPage.jsx").then((m) =
 const PharmacyPage = lazy(() => import("./features/pharmacy/PharmacyPage.jsx").then((m) => ({ default: m.PharmacyPage })));
 const BillingPage = lazy(() => import("./features/billing/BillingPage.jsx").then((m) => ({ default: m.BillingPage })));
 const CanteenPage = lazy(() => import("./features/canteen/CanteenPage.jsx").then((m) => ({ default: m.CanteenPage })));
+const FieldOpsPage = lazy(() => import("./features/fieldops/FieldOpsPage.jsx").then((m) => ({ default: m.FieldOpsPage })));
 const HospitalOpsPage = lazy(() => import("./features/hospitalops/HospitalOpsPage.jsx").then((m) => ({ default: m.HospitalOpsPage })));
 const VendorsPage = lazy(() => import("./features/vendors/VendorsPage.jsx").then((m) => ({ default: m.VendorsPage })));
 const CompliancePage = lazy(() => import("./features/compliance/CompliancePage.jsx").then((m) => ({ default: m.CompliancePage })));
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { id: "pharmacy", icon: "💊" },
   { id: "billing", icon: "💳" },
   { id: "canteen", icon: "🍲" },
+  { id: "field_ops", icon: "🚨" },
   { id: "hospitalops", icon: "🛠️" },
   { id: "vendors", icon: "🧾" },
   { id: "compliance", icon: "🛡️" },
@@ -65,11 +67,11 @@ const ROLE_NAV_ALLOWLIST = {
   BiomedicalEngineer: ["overview", "hospitalops"],
   HR: ["overview", "vendors", "compliance", "users", "hospitalops"],
   ReferringGP: ["opd"],
-  Security: ["canteen", "hospitalops"],
-  Housekeeping: ["canteen", "hospitalops"],
+  Security: ["field_ops", "hospitalops"],
+  Housekeeping: ["field_ops", "hospitalops"],
   CanteenStaff: ["canteen", "hospitalops"],
-  Phlebotomist: ["canteen", "hospitalops"],
-  AmbulanceDriver: ["canteen", "hospitalops"],
+  Phlebotomist: ["field_ops", "hospitalops"],
+  AmbulanceDriver: ["field_ops", "hospitalops"],
   Patient: ["overview"],
   Family: ["overview"],
 };
@@ -144,6 +146,13 @@ export default function App() {
     const es = new EventSource("/api/events/stream");
     es.addEventListener("connected", () => setSseLive(true));
     es.addEventListener("tick", () => setSseLive(true));
+    es.addEventListener("update", (ev) => {
+      setSseLive(true);
+      try {
+        const msg = JSON.parse(ev.data || "{}");
+        if (msg.event) notify(`Live update: ${msg.event.replaceAll("_", " ")}`);
+      } catch {}
+    });
     es.onerror = () => setSseLive(false);
     return () => es.close();
   }, [session?.username]);
@@ -248,9 +257,19 @@ export default function App() {
     }
   }
 
+  async function quickLogin(tenant_slug, username) {
+    try {
+      await request("/api/login", { method: "POST", body: JSON.stringify({ tenant_slug, username, password: "Vaidya@2026" }) });
+      await loadAll();
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+
   async function handleLogout() {
     await request("/api/logout", { method: "POST" }).catch(() => {});
     setSession(null);
+    setPage("overview");
   }
 
   if (loading) {
@@ -258,9 +277,23 @@ export default function App() {
   }
 
   if (!session) {
+    const demoLogins = [
+      { label: "Admin", slug: "endoworld", user: "endo.admin" },
+      { label: "Doctor", slug: "endoworld", user: "dr.deshmukh" },
+      { label: "Front Desk", slug: "endoworld", user: "frontdesk.ewh" },
+      { label: "Nurse", slug: "endoworld", user: "nurse.ewh" },
+      { label: "Pharmacy", slug: "endoworld", user: "pharma.ewh" },
+      { label: "Billing", slug: "endoworld", user: "billing.ewh" },
+      { label: "Canteen", slug: "endoworld", user: "canteen.ewh" },
+      { label: "Lab", slug: "endoworld", user: "lab.ewh" },
+      { label: "Security", slug: "endoworld", user: "guard.ewh" },
+      { label: "Housekeeping", slug: "endoworld", user: "hk.ewh" },
+      { label: "Patient", slug: "endoworld", user: "patient.demo" },
+      { label: "Super Admin", slug: "platform", user: "super.admin" },
+    ];
     return (
       <div className="login-wrap">
-        <div className="card login-card">
+        <div className="card login-card" style={{ width: "min(460px, 94vw)" }}>
           <div className="brand" style={{ border: "none", paddingBottom: 0 }}>
             <div className="brand-mark">VN</div>
             <div>
@@ -270,8 +303,8 @@ export default function App() {
           </div>
           <form onSubmit={handleLogin} className="grid mt-2" style={{ gap: 12 }}>
             <div>
-              <label className="field-label">Hospital Tenant Slug (optional for SuperAdmin)</label>
-              <input className="input" name="tenant_slug" placeholder="endoworld | khandagle | platform" defaultValue="endoworld" />
+              <label className="field-label">Hospital Code</label>
+              <input className="input" name="tenant_slug" placeholder="endoworld" defaultValue="endoworld" />
             </div>
             <div>
               <label className="field-label">Username</label>
@@ -283,9 +316,22 @@ export default function App() {
             </div>
             <button className="btn btn-primary mt-1" type="submit">{t(lang, "sign_in")}</button>
           </form>
-          <p className="muted mt-2" style={{ fontSize: 12 }}>
-            Demo: <code>endo.admin</code>, <code>dr.deshmukh</code>, <code>frontdesk.ewh</code>, <code>super.admin</code> (password: <code>Vaidya@2026</code>)
-          </p>
+          <div className="mt-3" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>Quick Demo Login (1 click):</div>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              {demoLogins.map((d) => (
+                <button
+                  key={d.user}
+                  type="button"
+                  className={`btn ${d.user === "canteen.ewh" ? "btn-primary" : ""}`}
+                  style={{ fontSize: 12, padding: "5px 10px" }}
+                  onClick={() => quickLogin(d.slug, d.user)}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
         {toast && <div className="toast-float">{toast}</div>}
       </div>
@@ -329,11 +375,11 @@ export default function App() {
             <button className="btn mobile-menu-btn" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
             <div>
               <h2>{t(lang, page)}</h2>
-              <div className="muted" style={{ fontSize: 12 }}>PostgreSQL RLS · {session.tenant_slug}{sseLive ? " · SSE Live" : ""}</div>
+              <div className="muted" style={{ fontSize: 12 }}>{session.tenant_name}{sseLive ? " · Updated automatically" : ""}</div>
             </div>
           </div>
           <div className="row">
-            <button className="btn" type="button" onClick={() => setCmdOpen(true)}>⌘K {t(lang, "cmd_k")}</button>
+            <button className="btn" type="button" onClick={() => setCmdOpen(true)}>🔍 {t(lang, "cmd_k")}</button>
             <span className={`badge ${online ? "badge-ok" : "badge-warn"}`}>
               {online ? t(lang, "online") : t(lang, "offline")} {pendingSync > 0 ? `(${pendingSync})` : ""}
             </span>
@@ -367,16 +413,21 @@ export default function App() {
                 <div className="card">
                   <h3>{t(lang, "widget_title")}</h3>
                   <p className="muted mt-1">{t(lang, "widget_desc")}</p>
-                  <pre className="code-wrap">
+                  <div className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <button className="btn btn-primary" onClick={() => setPage("opd")}>🎫 Open OPD Queue</button>
+                    <button className="btn" onClick={() => setPage("ipd")}>🛏️ Wards & Beds</button>
+                    <button className="btn" onClick={() => setPage("canteen")}>🍲 Canteen & Diet</button>
+                    <button className="btn" onClick={() => setPage("specialties")}>{t(lang, "open_specialties")}</button>
+                  </div>
+                  <details className="mt-3">
+                    <summary className="muted" style={{ fontSize: 12, cursor: "pointer" }}>Website booking code (for IT team)</summary>
+                    <pre className="code-wrap mt-1">
 {`<script src="${window.location.origin}/widgets/vaidya-widget.js" data-hospital="${session.tenant_slug}"></script>
 <button data-vaidya-book>Book OPD Appointment</button>
 <script src="${window.location.origin}/widgets/vaidya-report-widget.js" data-hospital="${session.tenant_slug}"></script>
 <button data-vaidya-reports>Patient Report Portal</button>`}
-                  </pre>
-                  <div className="row mt-2">
-                    <button className="btn btn-primary" onClick={() => setPage("specialties")}>{t(lang, "open_specialties")}</button>
-                    <a className="btn" href="/api/docs" target="_blank" rel="noreferrer">{t(lang, "openapi_docs")}</a>
-                  </div>
+                    </pre>
+                  </details>
                 </div>
                 <div className="card">
                   <h3>{t(lang, "enabled_packs")} ({packs.filter((p) => p.enabled).length} / {packs.length})</h3>
@@ -400,6 +451,7 @@ export default function App() {
             {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
             {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
             {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
+            {page === "field_ops" && <FieldOpsPage session={session} notify={notify} />}
             {page === "hospitalops" && <HospitalOpsPage session={session} notify={notify} />}
             {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
             {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}

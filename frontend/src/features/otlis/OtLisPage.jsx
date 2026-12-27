@@ -7,7 +7,26 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
   const [otOpen, setOtOpen] = useState(false);
   const [icuOpen, setIcuOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
+  const [hl7Open, setHl7Open] = useState(false);
+  const [hl7Form, setHl7Form] = useState({
+    protocol: "HL7",
+    sample_barcode: "SMP-26001",
+    payload: "MSH|^~\\&|ANALYZER|LAB|VN|EWH|20261228||ORU^R01|1|P|2.5\nOBR|1|ORD1|SMP-26001|CBC\nOBX|1|NM|WBC^WBC||7.4|10^3/uL|4.0-11.0|N\nOBX|2|NM|HGB^Hemoglobin||13.2|g/dL|12.0-16.0|N",
+  });
   const [whoTarget, setWhoTarget] = useState(null);
+
+  async function ingestAnalyzer(e) {
+    e.preventDefault();
+    try {
+      const r = await request("/api/clinical/diagnostics/analyzer-ingest", {
+        method: "POST",
+        body: JSON.stringify(hl7Form),
+      });
+      notify(`Parsed ${r.parsed_count} ${r.protocol} result(s) · ${r.matched ? "Matched order #" + r.order_id : "No matching barcode"}`);
+      setHl7Open(false);
+      onRefresh();
+    } catch (err) { notify(err.message); }
+  }
   const [whoForm, setWhoForm] = useState({ sign_in_identity: false, sign_in_consent: false, time_out_site_marked: false, time_out_antibiotic: false, sign_out_sponge_count: false, sign_out_specimen_labeled: false, status: "PreOp" });
   const [otForm, setOtForm] = useState({ patient_id: "", ot_room: "OT-1", procedure_name: "", cssd_tray_code: "CSSD-GEN-101" });
 
@@ -92,16 +111,17 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
     <div className="card">
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
-          { id: "ot", label: `OT & CSSD (${otList.length})` },
-          { id: "icu", label: `ICU Ventilator Logs (${icuLogs.length})` },
-          { id: "diag", label: `LIS & RIS-PACS (${diagnostics.length})` },
+          { id: "ot", label: `Surgery Schedule (${otList.length})` },
+          { id: "icu", label: `ICU Monitoring (${icuLogs.length})` },
+          { id: "diag", label: `Lab & Scans (${diagnostics.length})` },
         ]} />
         <div className="row">
           {tab === "ot" && <button className="btn btn-primary" onClick={() => setOtOpen(true)}>+ Schedule OT</button>}
           {tab === "icu" && <button className="btn btn-primary" onClick={() => setIcuOpen(true)}>+ Record ICU Log</button>}
           {tab === "diag" && (
             <>
-              <a className="btn" href="http://localhost:8042/ui/app/" target="_blank" rel="noreferrer">🩻 Orthanc DICOM</a>
+              <button className="btn" onClick={() => setHl7Open(true)}>Import Lab Results</button>
+              <a className="btn" href="http://localhost:8042/ui/app/" target="_blank" rel="noreferrer">View Scans</a>
               <button className="btn btn-primary" onClick={() => setDiagOpen(true)}>+ Order Lab / Scan</button>
             </>
           )}
@@ -199,6 +219,26 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
           </Field>
           <button className="btn btn-primary" onClick={saveWHO}>Save WHO Checklist</button>
         </div>
+      </Modal>
+
+      <Modal open={hl7Open} title="Import Results from Lab Machine" onClose={() => setHl7Open(false)}>
+        <form onSubmit={ingestAnalyzer} className="grid" style={{ gap: 10 }}>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Protocol">
+              <select className="input" value={hl7Form.protocol} onChange={(e) => setHl7Form({ ...hl7Form, protocol: e.target.value })}>
+                <option value="HL7">HL7 v2 (ORU^R01 / OBX)</option>
+                <option value="ASTM">ASTM E1394 (R| frames)</option>
+              </select>
+            </Field>
+            <Field label="Sample Barcode (optional override)">
+              <input className="input" value={hl7Form.sample_barcode} onChange={(e) => setHl7Form({ ...hl7Form, sample_barcode: e.target.value })} />
+            </Field>
+          </div>
+          <Field label="Raw Analyzer Frame">
+            <textarea className="input" rows={6} required value={hl7Form.payload} onChange={(e) => setHl7Form({ ...hl7Form, payload: e.target.value })} />
+          </Field>
+          <button className="btn btn-primary" type="submit">Parse & Post Results to LIS</button>
+        </form>
       </Modal>
     </div>
   );

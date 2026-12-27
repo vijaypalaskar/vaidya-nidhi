@@ -137,3 +137,99 @@ func (c *RedisClient) NextToken(ctx context.Context, tenantID, doctorID, day str
 	_, _ = c.exec(ctx, "EXPIRE", key, "172800")
 	return strconv.ParseInt(strings.TrimPrefix(res, ":"), 10, 64)
 }
+
+// Subscribe opens a dedicated RESP2 Pub/Sub connection and invokes onMessage for each payload
+// until ctx is cancelled or the connection closes.
+func (c *RedisClient) Subscribe(ctx context.Context, channel string, onMessage func(payload string)) error {
+	if c == nil {
+		return fmt.Errorf("redis not configured")
+	}
+	d := net.Dialer{Timeout: 3 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", c.addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	go func() {
+		<-ctx.Done()
+		_ = conn.Close()
+	}()
+
+	rw := bufio.NewReadWriter(bufio.NewReader(conn), bufio.NewWriter(conn))
+	writeCmd := func(cmd ...string) error {
+		if _, err := fmt.Fprintf(rw, "*%d\r\n", len(cmd)); err != nil {
+			return err
+		}
+		for _, a := range cmd {
+			if _, err := fmt.Fprintf(rw, "$%d\r\n%s\r\n", len(a), a); err != nil {
+				return err
+			}
+		}
+		return rw.Flush()
+	}
+	if c.password != "" {
+		if err := writeCmd("AUTH", c.password); err != nil {
+			return err
+		}
+		if _, err := rw.ReadString('\n'); err != nil {
+			return err
+		}
+	}
+	if err := writeCmd("SUBSCRIBE", channel); err != nil {
+		return err
+	}
+
+	readBulk := func() (string, error) {
+		hdr, err := rw.ReadString('\n')
+		if err != nil {
+			return "", err
+		}
+		hdr = strings.TrimRight(hdr, "\r\n")
+		if strings.HasPrefix(hdr, ":") {
+			return hdr[1:], nil
+		}
+		if !strings.HasPrefix(hdr, "$") {
+			return hdr, nil
+		}
+		n, err := strconv.Atoi(hdr[1:])
+		if err != nil || n < 0 {
+			return "", err
+		}
+		buf := make([]byte, n+2)
+		read := 0
+		for read < len(buf) {
+			k, err := rw.Read(buf[read:])
+			if err != nil {
+				return "", err
+			}
+			read += k
+		}
+		return string(buf[:n]), nil
+	}
+
+	for {
+		line, err := rw.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		line = strings.TrimRight(line, "\r\n")
+		if !strings.HasPrefix(line, "*") {
+			continue
+		}
+		count, err := strconv.Atoi(line[1:])
+		if err != nil || count < 3 {
+			continue
+		}
+		parts := make([]string, count)
+		for i := 0; i < count; i++ {
+			p, err := readBulk()
+			if err != nil {
+				return err
+			}
+			parts[i] = p
+		}
+		if parts[0] == "message" && parts[1] == channel {
+			onMessage(parts[2])
+		}
+	}
+}

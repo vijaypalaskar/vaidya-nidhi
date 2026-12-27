@@ -81,6 +81,7 @@ func CanAccess(role, method, path string) bool {
 			(path == "/api/dashboard" && method == http.MethodGet)
 	case "Pharmacist", "StoreManager":
 		return strings.HasPrefix(path, "/api/pharmacy/") ||
+			strings.HasPrefix(path, "/api/files") ||
 			strings.HasPrefix(path, "/api/ops/vouchers") ||
 			strings.HasPrefix(path, "/api/sync/") ||
 			(path == "/api/dashboard" && method == http.MethodGet)
@@ -118,9 +119,12 @@ func CanAccess(role, method, path string) bool {
 	case "ReferringGP":
 		return (path == "/api/clinical/patients" && method == http.MethodGet) ||
 			(path == "/api/clinical/opd" && (method == http.MethodGet || method == http.MethodPost))
-	case "Security", "Housekeeping", "CanteenStaff", "Phlebotomist", "AmbulanceDriver":
+	case "CanteenStaff":
 		return strings.HasPrefix(path, "/api/ops/canteen") ||
 			strings.HasPrefix(path, "/api/ops/helpdesk") ||
+			strings.HasPrefix(path, "/api/mobile/field/")
+	case "Security", "Housekeeping", "Phlebotomist", "AmbulanceDriver":
+		return strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			strings.HasPrefix(path, "/api/mobile/field/")
 	case "Patient", "Family":
 		return strings.HasPrefix(path, "/api/mobile/consumer/") ||

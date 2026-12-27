@@ -33,6 +33,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("GET /api/pharmacy/purchase-orders", h.listPOs)
 	mux.HandleFunc("POST /api/pharmacy/purchase-orders", h.createPO)
 	mux.HandleFunc("POST /api/pharmacy/purchase-orders/{id}/status", h.updatePOStatus)
+	h.registerOrderRoutes(mux)
 }
 
 func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {

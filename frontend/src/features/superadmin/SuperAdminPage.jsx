@@ -5,6 +5,8 @@ import { Field, StatusBadge } from "../../components/ui.jsx";
 export function SuperAdminPage({ tenants, onRefresh, notify }) {
   const [form, setForm] = useState({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro", tenant_type: "hospital", drug_license_no: "" });
   const [mig, setMig] = useState({ source_system: "Palash", tenant_slug: "endoworld", dry_run: true });
+  const [migFile, setMigFile] = useState(null);
+  const [migResult, setMigResult] = useState(null);
 
   async function onboard(e) {
     e.preventDefault();
@@ -19,6 +21,19 @@ export function SuperAdminPage({ tenants, onRefresh, notify }) {
   async function runMigrator(e) {
     e.preventDefault();
     try {
+      if (migFile) {
+        const fd = new FormData();
+        fd.append("file", migFile);
+        fd.append("source_system", mig.source_system);
+        fd.append("tenant_slug", mig.tenant_slug);
+        fd.append("dry_run", String(mig.dry_run));
+        const resp = await fetch("/api/tenants/migrate-legacy/upload", { method: "POST", body: fd, credentials: "include" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Migration failed");
+        setMigResult(data);
+        notify(`${data.dry_run ? "Dry-run" : "Imported"}: ${data.imported} imported, ${data.parsed_rows} parsed, ${data.skipped} skipped`);
+        return;
+      }
       const res = await request("/api/tenants/migrate-legacy", { method: "POST", body: JSON.stringify(mig) });
       notify(res.message);
     } catch (err) { notify(err.message); }
@@ -70,8 +85,16 @@ export function SuperAdminPage({ tenants, onRefresh, notify }) {
               <Field label="Source"><select className="input" value={mig.source_system} onChange={(e) => setMig({ ...mig, source_system: e.target.value })}><option>Palash</option><option>LegacySQL</option><option>CSV</option></select></Field>
               <Field label="Target Tenant"><input className="input" value={mig.tenant_slug} onChange={(e) => setMig({ ...mig, tenant_slug: e.target.value })} /></Field>
             </div>
+            <Field label="CSV or SQL Dump File (FullName,Phone,Age,Gender,UHID)">
+              <input className="input" type="file" accept=".csv,.sql" onChange={(e) => setMigFile(e.target.files?.[0] || null)} />
+            </Field>
             <label className="row"><input type="checkbox" checked={mig.dry_run} onChange={(e) => setMig({ ...mig, dry_run: e.target.checked })} /> Dry-run validation before import</label>
-            <button className="btn" type="submit">Queue Migration Job</button>
+            <button className="btn btn-primary" type="submit">{migFile ? (mig.dry_run ? "Validate Dump (Dry Run)" : "Import Patients Now") : "Queue Migration Job"}</button>
+            {migResult && (
+              <div className="muted" style={{ fontSize: 12 }}>
+                Last run ({migResult.source_system} → {migResult.tenant_slug}): <strong>{migResult.parsed_rows}</strong> parsed · <strong>{migResult.imported}</strong> imported · <strong>{migResult.skipped}</strong> skipped
+              </div>
+            )}
           </form>
         </div>
       </div>
