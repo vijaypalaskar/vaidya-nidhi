@@ -52,3 +52,9 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// Auto-enable Google Services once google-services.json matches com.vaidyanidhi.vaidya_nidhi_app.
+val gsFile = file("google-services.json")
+if (gsFile.exists() && gsFile.readText().contains("com.vaidyanidhi.vaidya_nidhi_app")) {
+    apply(plugin = "com.google.gms.google-services")
+}
