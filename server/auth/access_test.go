@@ -33,6 +33,21 @@ func TestCanAccessRBAC(t *testing.T) {
 	if !CanAccess("Cashier", "POST", "/api/ops/vouchers") {
 		t.Fatal("Cashier must access expense vouchers")
 	}
+	if !CanAccess("HR", "GET", "/api/hr/employees") || !CanAccess("HR", "POST", "/api/hr/payroll/generate-bulk") {
+		t.Fatal("HR must access employee directory and bulk payroll")
+	}
+	if !CanAccess("Security", "GET", "/api/hr/me/slips") || !CanAccess("Nurse", "GET", "/api/hr/me/attendance") {
+		t.Fatal("All staff must access My Space self-service")
+	}
+	if CanAccess("Security", "GET", "/api/hr/employees") || CanAccess("Reception", "GET", "/api/hr/payroll") {
+		t.Fatal("Non-HR staff must not access full HR payroll")
+	}
+	if !CanAccess("CanteenStaff", "GET", "/api/hr/employees") {
+		t.Fatal("CanteenStaff must access unit-scoped HR endpoints")
+	}
+	if CanAccess("Patient", "GET", "/api/hr/me/slips") {
+		t.Fatal("Patient must not access staff My Space")
+	}
 }
 
 func TestCanAssignRole(t *testing.T) {

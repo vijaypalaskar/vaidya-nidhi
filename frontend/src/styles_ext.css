@@ -80,3 +80,20 @@
   .card { border: none !important; box-shadow: none !important; padding: 6px !important; }
   .thermal-slip { width: 78mm !important; font-family: monospace !important; font-size: 11px !important; color: #000 !important; }
 }
+
+/* Enterprise Multi-Page Shell: Grouped Collapsible Sidebar, Breadcrumbs & Live Shift Badge */
+.nav-group { margin-top: 8px; }
+.nav-group-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  background: none; border: none; padding: 6px 10px; cursor: pointer;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-muted); border-radius: 6px;
+}
+.nav-group-btn:hover { background: var(--surface-subtle); color: var(--ink); }
+.sidebar-scroll { overflow-y: auto; flex: 1; padding-right: 2px; }
+.breadcrumb { font-size: 12px; color: var(--ink-muted); display: flex; align-items: center; gap: 6px; }
+.breadcrumb strong { color: var(--ink); font-weight: 600; }
+.shift-pill {
+  font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+  background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink);
+}

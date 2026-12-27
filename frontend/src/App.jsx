@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { request } from "./lib/api.js";
 import { languages, loadSavedLang, saveLang, t } from "./lib/i18n.js";
 import { flushDeltaSync, listPendingMutations } from "./lib/offlineSync.js";
 import { KPI } from "./components/ui.jsx";
 import { CommandPalette } from "./components/CommandPalette.jsx";
+import { flattenRoleItems, getRoleGroups } from "./config/roleApps.js";
 
 const OpdPage = lazy(() => import("./features/opd/OpdPage.jsx").then((m) => ({ default: m.OpdPage })));
 const DoctorEmrPage = lazy(() => import("./features/doctor/DoctorEmrPage.jsx").then((m) => ({ default: m.DoctorEmrPage })));
@@ -25,69 +26,27 @@ const IntegrationsPage = lazy(() => import("./features/settings/IntegrationsPage
 const SpecialtiesPage = lazy(() => import("./features/specialties/SpecialtiesPage.jsx").then((m) => ({ default: m.SpecialtiesPage })));
 const SuperAdminPage = lazy(() => import("./features/superadmin/SuperAdminPage.jsx").then((m) => ({ default: m.SuperAdminPage })));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx").then((m) => ({ default: m.UsersPage })));
+const HrAppPages = lazy(() => import("./features/hr/HrAppPages.jsx").then((m) => ({ default: m.HrAppPages })));
+const MySpacePages = lazy(() => import("./features/hr/MySpacePages.jsx").then((m) => ({ default: m.MySpacePages })));
+const PatientAppPages = lazy(() => import("./features/patient/PatientAppPages.jsx").then((m) => ({ default: m.PatientAppPages })));
 
-const NAV_ITEMS = [
-  { id: "overview", icon: "📊" },
-  { id: "opd", icon: "🎫" },
-  { id: "doctor_emr", icon: "🩺" },
-  { id: "ipd", icon: "🛏️" },
-  { id: "emergency", icon: "🚑" },
-  { id: "ot_lis", icon: "🔬" },
-  { id: "blood_bank", icon: "🩸" },
-  { id: "pharmacy", icon: "💊" },
-  { id: "stores", icon: "📦" },
-  { id: "billing", icon: "💳" },
-  { id: "mis", icon: "📈" },
-  { id: "canteen", icon: "🍲" },
-  { id: "field_ops", icon: "🚨" },
-  { id: "hospitalops", icon: "🛠️" },
-  { id: "vendors", icon: "🧾" },
-  { id: "compliance", icon: "🛡️" },
-  { id: "documents", icon: "📁" },
-  { id: "users", icon: "👥" },
-  { id: "integrations", icon: "🔌" },
-  { id: "specialties", icon: "🧩" },
-  { id: "superadmin", icon: "🏢" },
-];
+function currentShiftLabel() {
+  const h = new Date().getHours();
+  if (h >= 7 && h < 14) return "Morning Shift";
+  if (h >= 14 && h < 22) return "Evening Shift";
+  return "Night Shift";
+}
 
-// Mirrors server/auth/access.go across all 30 Palash-aligned hospital roles.
-const ROLE_NAV_ALLOWLIST = {
-  SuperAdmin: NAV_ITEMS.map((n) => n.id),
-  HospitalAdmin: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
-  MedicalSuperintendent: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
-  Doctor: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
-  AssistantDoctor: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
-  Anesthetist: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "documents"],
-  Nurse: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
-  NursingHead: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
-  Physiotherapist: ["overview", "opd", "ipd", "specialties", "hospitalops"],
-  Dietitian: ["overview", "ipd", "canteen", "hospitalops"],
-  Reception: ["overview", "opd", "emergency", "ipd", "billing", "hospitalops"],
-  Pharmacist: ["overview", "pharmacy", "stores", "hospitalops"],
-  StoreManager: ["overview", "pharmacy", "stores", "hospitalops"],
-  LabTech: ["overview", "ot_lis", "blood_bank", "specialties", "documents", "hospitalops"],
-  Radiologist: ["overview", "ot_lis", "specialties", "documents", "hospitalops"],
-  Billing: ["overview", "billing", "mis", "ipd", "hospitalops"],
-  Cashier: ["overview", "billing", "mis", "ipd", "hospitalops"],
-  TPADesk: ["overview", "billing", "mis", "ipd", "hospitalops"],
-  Accountant: ["overview", "billing", "mis", "hospitalops"],
-  MRD: ["overview", "ipd", "compliance", "documents", "hospitalops"],
-  BiomedicalEngineer: ["overview", "hospitalops"],
-  HR: ["overview", "vendors", "compliance", "mis", "users", "hospitalops"],
-  ReferringGP: ["opd"],
-  Security: ["field_ops", "hospitalops"],
-  Housekeeping: ["field_ops", "hospitalops"],
-  CanteenStaff: ["canteen", "hospitalops"],
-  Phlebotomist: ["field_ops", "hospitalops"],
-  AmbulanceDriver: ["field_ops", "hospitalops"],
-  Patient: ["overview"],
-  Family: ["overview"],
-};
+function readHashId() {
+  const raw = String(window.location.hash || "").replace(/^#\/?/, "").trim();
+  return raw || "";
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState("overview");
+  const [page, setPage] = useState(() => readHashId() || "overview");
+  const [collapsedGroups, setCollapsedGroups] = useState({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [sseLive, setSseLive] = useState(false);
@@ -126,12 +85,29 @@ export default function App() {
     setTimeout(() => setToast(""), 3800);
   }
 
+  function navigate(id) {
+    setPage(id);
+    setMenuOpen(false);
+    const targetHash = `#/${id}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  }
+
+  useEffect(() => {
+    const onHash = () => {
+      const h = readHashId();
+      if (h) setPage(h);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("vn_theme", theme);
   }, [theme]);
 
-  // Global Ctrl+K Command Palette shortcut
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -145,7 +121,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Lightweight SSE live connection for TV queue / bed map refresh ticks
   useEffect(() => {
     if (!session || typeof EventSource === "undefined") {
       setSseLive(false);
@@ -190,33 +165,35 @@ export default function App() {
     try {
       const s = await request("/api/session");
       setSession(s);
-      const allowedTabs = ROLE_NAV_ALLOWLIST[s.role] || ["overview"];
-      const allow = (tab) => allowedTabs.includes(tab);
+      const roleItems = flattenRoleItems(s.role);
+      const views = new Set(roleItems.map((i) => i.view));
+      const hasView = (v) => views.has(v);
       const soft = (cond, path) => (cond ? request(path) : Promise.resolve([]));
       const isPatient = ["Patient", "Family"].includes(s.role);
       const isAdmin = ["SuperAdmin", "HospitalAdmin", "MedicalSuperintendent"].includes(s.role);
+
       const settled = await Promise.allSettled([
-        !isPatient && allow("overview") ? request("/api/dashboard") : Promise.resolve({}),
-        soft(allow("opd") || allow("doctor_emr") || allow("ipd") || allow("billing") || allow("ot_lis"), "/api/clinical/patients"),
-        soft(allow("opd") || allow("doctor_emr"), "/api/clinical/opd"),
-        soft(allow("ipd"), "/api/clinical/wards"),
-        soft(allow("ipd") || allow("ot_lis"), "/api/clinical/admissions"),
-        soft(allow("ot_lis"), "/api/clinical/ot"),
-        soft(allow("ot_lis"), "/api/clinical/icu"),
-        soft(allow("ot_lis"), "/api/clinical/diagnostics"),
+        !isPatient && hasView("overview") ? request("/api/dashboard") : Promise.resolve({}),
+        soft(hasView("opd") || hasView("doctor_emr") || hasView("ipd") || hasView("billing") || hasView("ot_lis"), "/api/clinical/patients"),
+        soft(hasView("opd") || hasView("doctor_emr"), "/api/clinical/opd"),
+        soft(hasView("ipd"), "/api/clinical/wards"),
+        soft(hasView("ipd") || hasView("ot_lis"), "/api/clinical/admissions"),
+        soft(hasView("ot_lis"), "/api/clinical/ot"),
+        soft(hasView("ot_lis"), "/api/clinical/icu"),
+        soft(hasView("ot_lis"), "/api/clinical/diagnostics"),
         soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/batches"),
-        soft(allow("pharmacy"), "/api/pharmacy/indents"),
+        soft(hasView("pharmacy"), "/api/pharmacy/indents"),
         soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/narcotics"),
         soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/purchase-orders"),
-        soft(allow("billing"), "/api/finance/invoices"),
-        soft(allow("billing"), "/api/finance/ledger"),
-        soft(allow("billing"), "/api/finance/doctor-payouts"),
-        soft(allow("canteen"), "/api/ops/canteen"),
-        soft(allow("vendors") || (allow("overview") && (isAdmin || s.role === "HR")), "/api/ops/contracts"),
-        soft(allow("compliance") || (allow("overview") && (isAdmin || s.role === "HR")), "/api/ops/compliance"),
-        soft(allow("specialties") || (allow("overview") && !isPatient && (isAdmin || ["Doctor","AssistantDoctor","Anesthetist","Nurse","NursingHead","LabTech","Radiologist"].includes(s.role))), "/api/specialties/packs"),
-        soft(allow("documents"), "/api/files"),
-        soft(allow("integrations"), "/api/settings/providers"),
+        soft(hasView("billing"), "/api/finance/invoices"),
+        soft(hasView("billing"), "/api/finance/ledger"),
+        soft(hasView("billing"), "/api/finance/doctor-payouts"),
+        soft(hasView("canteen"), "/api/ops/canteen"),
+        soft(hasView("vendors") || (hasView("overview") && (isAdmin || s.role === "HR")), "/api/ops/contracts"),
+        soft(hasView("compliance") || (hasView("overview") && (isAdmin || s.role === "HR")), "/api/ops/compliance"),
+        soft(hasView("specialties") || (hasView("overview") && !isPatient && (isAdmin || ["Doctor", "AssistantDoctor", "Anesthetist", "Nurse", "NursingHead", "LabTech", "Radiologist"].includes(s.role))), "/api/specialties/packs"),
+        soft(hasView("documents"), "/api/files"),
+        soft(hasView("integrations"), "/api/settings/providers"),
         soft(s.role === "SuperAdmin", "/api/tenants"),
         soft(isAdmin || s.role === "HR", "/api/users"),
       ]);
@@ -244,20 +221,15 @@ export default function App() {
       setProviders(v(20, []));
       setTenants(v(21, []));
       setUsers(v(22, []));
+
+      const allowedIds = roleItems.map((i) => i.id);
+      const fromHash = readHashId();
       setPage((cur) => {
-        const roleHome = {
-          Doctor: "doctor_emr", AssistantDoctor: "doctor_emr", Anesthetist: "doctor_emr",
-          Reception: "opd", Nurse: "ipd", NursingHead: "ipd",
-          Pharmacist: "pharmacy", StoreManager: "stores",
-          LabTech: "ot_lis", Radiologist: "ot_lis",
-          Billing: "billing", Cashier: "billing", TPADesk: "billing", Accountant: "billing",
-          CanteenStaff: "canteen", Dietitian: "canteen",
-          Security: "field_ops", Housekeeping: "field_ops", Phlebotomist: "field_ops", AmbulanceDriver: "field_ops",
-        };
-        if (cur === "overview" && roleHome[s.role] && allowedTabs.includes(roleHome[s.role])) {
-          return roleHome[s.role];
-        }
-        return allowedTabs.includes(cur) ? cur : allowedTabs[0];
+        if (fromHash && allowedIds.includes(fromHash)) return fromHash;
+        if (allowedIds.includes(cur)) return cur;
+        const first = allowedIds[0] || "overview";
+        window.location.hash = `#/${first}`;
+        return first;
       });
     } catch {
       setSession(null);
@@ -273,6 +245,7 @@ export default function App() {
     const fd = new FormData(e.target);
     try {
       await request("/api/login", { method: "POST", body: JSON.stringify(Object.fromEntries(fd.entries())) });
+      window.location.hash = "";
       await loadAll();
     } catch (err) {
       notify(err.message);
@@ -282,6 +255,7 @@ export default function App() {
   async function quickLogin(tenant_slug, username) {
     try {
       await request("/api/login", { method: "POST", body: JSON.stringify({ tenant_slug, username, password: "Vaidya@2026" }) });
+      window.location.hash = "";
       await loadAll();
     } catch (err) {
       notify(err.message);
@@ -292,7 +266,15 @@ export default function App() {
     await request("/api/logout", { method: "POST" }).catch(() => {});
     setSession(null);
     setPage("overview");
+    window.location.hash = "";
   }
+
+  const roleGroups = useMemo(() => (session ? getRoleGroups(session.role) : []), [session?.role]);
+  const roleItems = useMemo(() => (session ? flattenRoleItems(session.role) : []), [session?.role]);
+  const activeItem = useMemo(
+    () => roleItems.find((i) => i.id === page) || roleItems[0] || { id: "overview", label: "Dashboard", group: "Hospital", view: "overview", props: {} },
+    [roleItems, page]
+  );
 
   if (loading) {
     return <div className="login-wrap"><div className="card">Loading Vaidya Nidhi...</div></div>;
@@ -301,6 +283,7 @@ export default function App() {
   if (!session) {
     const demoLogins = [
       { label: "Admin", slug: "endoworld", user: "endo.admin" },
+      { label: "HR & Payroll", slug: "endoworld", user: "hr.ewh" },
       { label: "Doctor", slug: "endoworld", user: "dr.deshmukh" },
       { label: "Front Desk", slug: "endoworld", user: "frontdesk.ewh" },
       { label: "Nurse", slug: "endoworld", user: "nurse.ewh" },
@@ -315,7 +298,7 @@ export default function App() {
     ];
     return (
       <div className="login-wrap">
-        <div className="card login-card" style={{ width: "min(460px, 94vw)" }}>
+        <div className="card login-card" style={{ width: "min(480px, 94vw)" }}>
           <div className="brand" style={{ border: "none", paddingBottom: 0 }}>
             <div className="brand-mark">VN</div>
             <div>
@@ -345,7 +328,7 @@ export default function App() {
                 <button
                   key={d.user}
                   type="button"
-                  className={`btn ${d.user === "canteen.ewh" ? "btn-primary" : ""}`}
+                  className={`btn ${d.user === "hr.ewh" ? "btn-primary" : ""}`}
                   style={{ fontSize: 12, padding: "5px 10px" }}
                   onClick={() => quickLogin(d.slug, d.user)}
                 >
@@ -360,14 +343,13 @@ export default function App() {
     );
   }
 
-  const visibleNav = NAV_ITEMS
-    .filter((n) => (ROLE_NAV_ALLOWLIST[session.role] || []).includes(n.id))
-    .map((n) => ({ ...n, label: t(lang, n.id) }));
+  const p = activeItem.props || {};
+  const view = activeItem.view;
 
   return (
     <div className="shell">
       <div className={`sidebar-backdrop ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
-      <aside className={`sidebar ${menuOpen ? "mobile-open" : ""}`}>
+      <aside className={`sidebar ${menuOpen ? "mobile-open" : ""}`} style={{ display: "flex", flexDirection: "column" }}>
         <div className="brand between">
           <div className="row" style={{ flexWrap: "nowrap" }}>
             <div className="brand-mark">VN</div>
@@ -378,15 +360,42 @@ export default function App() {
           </div>
           <button className="btn mobile-menu-btn" type="button" onClick={() => setMenuOpen(false)}>✕</button>
         </div>
-        {visibleNav.map((item) => (
-          <button key={item.id} className={`nav-btn ${page === item.id ? "active" : ""}`} onClick={() => { setPage(item.id); setMenuOpen(false); }}>
-            <span>{item.icon}</span>
-            <span>{item.label}</span>
-          </button>
-        ))}
-        <div style={{ marginTop: "auto", paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+
+        <div className="sidebar-scroll">
+          {roleGroups.map((g) => {
+            const isCollapsed = Boolean(collapsedGroups[g.group]);
+            return (
+              <div key={g.group} className="nav-group">
+                <button
+                  type="button"
+                  className="nav-group-btn"
+                  onClick={() => setCollapsedGroups((prev) => ({ ...prev, [g.group]: !prev[g.group] }))}
+                >
+                  <span>{g.group}</span>
+                  <span>{isCollapsed ? "▸" : "▾"}</span>
+                </button>
+                {!isCollapsed && g.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`nav-btn ${activeItem.id === item.id ? "active" : ""}`}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
           <div className="muted" style={{ fontSize: 12 }}>{session.full_name}</div>
-          <div className="badge badge-brand mt-1">{session.role}</div>
+          <div className="row mt-1" style={{ gap: 6 }}>
+            <span className="badge badge-brand">{session.role}</span>
+            <span className="muted" style={{ fontSize: 11 }}>{roleItems.length} pages</span>
+          </div>
           <button className="btn mt-2" style={{ width: "100%" }} onClick={handleLogout}>{t(lang, "sign_out")}</button>
         </div>
       </aside>
@@ -396,11 +405,16 @@ export default function App() {
           <div className="row">
             <button className="btn mobile-menu-btn" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
             <div>
-              <h2>{t(lang, page)}</h2>
-              <div className="muted" style={{ fontSize: 12 }}>{session.tenant_name}{sseLive ? " · Updated automatically" : ""}</div>
+              <div className="breadcrumb">
+                <span>{activeItem.group}</span>
+                <span>›</span>
+                <strong>{activeItem.label}</strong>
+              </div>
+              <h2 style={{ marginTop: 2 }}>{activeItem.icon} {activeItem.label}</h2>
             </div>
           </div>
-          <div className="row">
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <span className="shift-pill">🕐 {currentShiftLabel()}{sseLive ? " · Live" : ""}</span>
             <button className="btn" type="button" onClick={() => setCmdOpen(true)}>🔍 {t(lang, "cmd_k")}</button>
             <span className={`badge ${online ? "badge-ok" : "badge-warn"}`}>
               {online ? t(lang, "online") : t(lang, "offline")} {pendingSync > 0 ? `(${pendingSync})` : ""}
@@ -416,14 +430,7 @@ export default function App() {
         </header>
 
         <main className="content">
-          {["Patient", "Family"].includes(session.role) && page === "overview" && (
-            <div className="card">
-              <h3>Consumer Health Locker ({session.role})</h3>
-              <p className="muted mt-1">Signed in as <strong>{session.full_name}</strong>. Use the Vaidya Nidhi Consumer Flutter App (<code>main_consumer.dart</code>) for your universal Health Locker, QR Hospital Mode, ABHA cards, and reminders.</p>
-              <a className="btn btn-primary mt-2" style={{ display: "inline-block" }} href="/api/pdf/sample/health-locker" target="_blank" rel="noreferrer">📄 Download Sample Health Summary PDF</a>
-            </div>
-          )}
-          {!["Patient", "Family"].includes(session.role) && page === "overview" && (
+          {view === "overview" && !["Patient", "Family"].includes(session.role) && (
             <>
               <div className="grid grid-4">
                 <KPI label={t(lang, "kpi_patients")} value={kpi.total_patients ?? 0} sub={t(lang, "kpi_patients_sub")} />
@@ -433,29 +440,21 @@ export default function App() {
               </div>
               <div className="grid grid-2 mt-3">
                 <div className="card">
-                  <h3>{t(lang, "widget_title")}</h3>
-                  <p className="muted mt-1">{t(lang, "widget_desc")}</p>
+                  <h3>Quick Shortcuts</h3>
+                  <p className="muted mt-1">Jump directly to common daily hospital desks for your role.</p>
                   <div className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-                    <button className="btn btn-primary" onClick={() => setPage("opd")}>🎫 Open OPD Queue</button>
-                    <button className="btn" onClick={() => setPage("ipd")}>🛏️ Wards & Beds</button>
-                    <button className="btn" onClick={() => setPage("canteen")}>🍲 Canteen & Diet</button>
-                    <button className="btn" onClick={() => setPage("specialties")}>{t(lang, "open_specialties")}</button>
+                    {roleItems.slice(1, 7).map((item) => (
+                      <button key={item.id} className="btn" onClick={() => navigate(item.id)}>
+                        {item.icon} {item.label}
+                      </button>
+                    ))}
                   </div>
-                  <details className="mt-3">
-                    <summary className="muted" style={{ fontSize: 12, cursor: "pointer" }}>Website booking code (for IT team)</summary>
-                    <pre className="code-wrap mt-1">
-{`<script src="${window.location.origin}/widgets/vaidya-widget.js" data-hospital="${session.tenant_slug}"></script>
-<button data-vaidya-book>Book OPD Appointment</button>
-<script src="${window.location.origin}/widgets/vaidya-report-widget.js" data-hospital="${session.tenant_slug}"></script>
-<button data-vaidya-reports>Patient Report Portal</button>`}
-                    </pre>
-                  </details>
                 </div>
                 <div className="card">
-                  <h3>{t(lang, "enabled_packs")} ({packs.filter((p) => p.enabled).length} / {packs.length})</h3>
+                  <h3>{t(lang, "enabled_packs")} ({packs.filter((pk) => pk.enabled).length} / {packs.length})</h3>
                   <div className="row mt-2">
-                    {packs.filter((p) => p.enabled).map((p) => <span key={p.key} className="badge badge-brand">{p.name}</span>)}
-                    {packs.filter((p) => p.enabled).length === 0 && <span className="muted">Toggle packs under 10 Specialty Packs.</span>}
+                    {packs.filter((pk) => pk.enabled).map((pk) => <span key={pk.key} className="badge badge-brand">{pk.name}</span>)}
+                    {packs.filter((pk) => pk.enabled).length === 0 && <span className="muted">Toggle packs under 10 Specialty Packs.</span>}
                   </div>
                   <div className="mt-3 muted" style={{ fontSize: 12.5 }}>
                     Pending diagnostics: <strong>{kpi.pending_labs ?? 0}</strong> · Outsourced contracts: <strong>{contracts.length}</strong> · Compliance items: <strong>{compliance.length}</strong>
@@ -465,27 +464,30 @@ export default function App() {
             </>
           )}
 
-          <Suspense fallback={<div className="card muted">Loading module...</div>}>
-            {page === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((p) => p + 1)} notify={notify} />}
-            {page === "doctor_emr" && <DoctorEmrPage opd={opd} onRefresh={loadAll} notify={notify} />}
-            {page === "ipd" && <IpdPage wards={wards} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
-            {page === "emergency" && <EmergencyPage notify={notify} />}
-            {page === "ot_lis" && <OtLisPage otList={otList} icuLogs={icuLogs} diagnostics={diagnostics} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
-            {page === "blood_bank" && <BloodBankPage notify={notify} />}
-            {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
-            {page === "stores" && <StoresPage notify={notify} />}
-            {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
-            {page === "mis" && <MisReportsPage session={session} notify={notify} />}
-            {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
-            {page === "field_ops" && <FieldOpsPage session={session} notify={notify} />}
-            {page === "hospitalops" && <HospitalOpsPage session={session} notify={notify} />}
-            {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
-            {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
-            {page === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
-            {page === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
-            {page === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
-            {page === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
-            {page === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}
+          <Suspense fallback={<div className="card muted">Loading page...</div>}>
+            {view === "hr" && <HrAppPages section={p.section || "dashboard"} unitScope={p.unitScope || ""} session={session} notify={notify} />}
+            {view === "myspace" && <MySpacePages section={p.section || "my_attendance"} session={session} notify={notify} />}
+            {view === "patient" && <PatientAppPages section={p.section || "home"} session={session} />}
+            {view === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((x) => x + 1)} notify={notify} />}
+            {view === "doctor_emr" && <DoctorEmrPage opd={opd} forcedTab={p.forcedTab || ""} onRefresh={loadAll} notify={notify} />}
+            {view === "ipd" && <IpdPage wards={wards} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {view === "emergency" && <EmergencyPage notify={notify} />}
+            {view === "ot_lis" && <OtLisPage otList={otList} icuLogs={icuLogs} diagnostics={diagnostics} admissions={admissions} patients={patients} forcedTab={p.forcedTab || ""} onRefresh={loadAll} notify={notify} />}
+            {view === "blood_bank" && <BloodBankPage notify={notify} />}
+            {view === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} forcedTab={p.forcedTab || ""} onRefresh={loadAll} notify={notify} />}
+            {view === "stores" && <StoresPage forcedTab={p.forcedTab || ""} notify={notify} />}
+            {view === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} forcedTab={p.forcedTab || ""} onRefresh={loadAll} notify={notify} />}
+            {view === "mis" && <MisReportsPage session={session} notify={notify} />}
+            {view === "canteen" && <CanteenPage canteen={canteen} forcedTab={p.forcedTab || ""} onRefresh={loadAll} notify={notify} />}
+            {view === "field_ops" && <FieldOpsPage session={session} focusCategory={p.focusCategory || ""} pageTitle={p.pageTitle || ""} notify={notify} />}
+            {view === "hospitalops" && <HospitalOpsPage session={session} forcedTab={p.forcedTab || ""} notify={notify} />}
+            {view === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
+            {view === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
+            {view === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
+            {view === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
+            {view === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
+            {view === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
+            {view === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}
           </Suspense>
         </main>
       </div>
@@ -493,12 +495,13 @@ export default function App() {
       <CommandPalette
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
-        navItems={visibleNav}
+        navItems={roleItems.map((i) => ({ id: i.id, icon: i.icon, label: `${i.group} › ${i.label}` }))}
         patients={patients}
-        onNavigate={(id) => setPage(id)}
-        onSelectPatient={(p) => {
-          notify(`Selected ${p.full_name} (${p.uhid})`);
-          setPage(visibleNav.some((n) => n.id === "opd") ? "opd" : visibleNav[0]?.id || "overview");
+        onNavigate={(id) => navigate(id)}
+        onSelectPatient={(pt) => {
+          notify(`Selected ${pt.full_name} (${pt.uhid})`);
+          const opdItem = roleItems.find((i) => i.view === "opd");
+          navigate(opdItem ? opdItem.id : roleItems[0]?.id || "overview");
         }}
       />
 

@@ -25,14 +25,16 @@ const ROLE_ACTIONS = {
   ],
 };
 
-export function FieldOpsPage({ session, notify }) {
+export function FieldOpsPage({ session, notify, focusCategory = "", pageTitle = "" }) {
   const [events, setEvents] = useState([]);
   const [customOpen, setCustomOpen] = useState(null);
   const [location, setLocation] = useState("");
   const [notes, setNotes] = useState("");
 
   const role = session.role;
-  const actions = ROLE_ACTIONS[role] || ROLE_ACTIONS.Security;
+  const allActions = ROLE_ACTIONS[role] || ROLE_ACTIONS.Security;
+  const actions = focusCategory ? allActions.filter((a) => a.category === focusCategory) : allActions;
+  const displayActions = actions.length > 0 ? actions : allActions;
 
   async function load() {
     try {
@@ -81,6 +83,7 @@ export function FieldOpsPage({ session, notify }) {
   }
 
   const activeAlerts = events.filter((e) => e.category === "CodeVioletSOS" && e.status === "Active").length;
+  const visibleEvents = focusCategory ? events.filter((e) => e.category === focusCategory) : events;
 
   return (
     <div className="grid" style={{ gap: 16 }}>
@@ -93,7 +96,7 @@ export function FieldOpsPage({ session, notify }) {
       <div className="card">
         <div className="between">
           <div>
-            <h3>{role === "Security" ? "Gate & Security Duty Desk" : role === "Housekeeping" ? "Cleaning & Bed Turnaround Desk" : role === "Phlebotomist" ? "Home Sample Pickup Desk" : "Ambulance Duty Desk"}</h3>
+            <h3>{pageTitle || (role === "Security" ? "Gate & Security Duty Desk" : role === "Housekeeping" ? "Cleaning & Bed Turnaround Desk" : role === "Phlebotomist" ? "Home Sample Pickup Desk" : "Ambulance Duty Desk")}</h3>
             <div className="muted" style={{ fontSize: 12 }}>Tap any quick action below to record a duty entry.</div>
           </div>
           {role === "Security" && (
@@ -102,7 +105,7 @@ export function FieldOpsPage({ session, notify }) {
         </div>
 
         <div className="grid grid-3 mt-2" style={{ gap: 10 }}>
-          {actions.map((a) => (
+          {displayActions.map((a) => (
             <button
               key={a.category}
               type="button"
@@ -123,7 +126,7 @@ export function FieldOpsPage({ session, notify }) {
           <table>
             <thead><tr><th>Activity</th><th>Staff</th><th>Location</th><th>Details</th><th>Status</th><th>Time</th></tr></thead>
             <tbody>
-              {events.map((ev) => (
+              {visibleEvents.map((ev) => (
                 <tr key={ev.id}>
                   <td><strong>{ev.category}</strong></td>
                   <td>{ev.actor}</td>
@@ -133,7 +136,7 @@ export function FieldOpsPage({ session, notify }) {
                   <td style={{ fontSize: 12 }}>{String(ev.created_at).slice(0, 16).replace("T", " ")}</td>
                 </tr>
               ))}
-              {events.length === 0 && (
+              {visibleEvents.length === 0 && (
                 <tr><td colSpan={6} className="muted">No duty entries logged yet. Tap a quick action above to record one.</td></tr>
               )}
             </tbody>

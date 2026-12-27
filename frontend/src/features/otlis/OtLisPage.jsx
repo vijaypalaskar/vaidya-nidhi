@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 
-export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, onRefresh, notify }) {
-  const [tab, setTab] = useState("ot");
+export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, onRefresh, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "ot");
+  useEffect(() => { if (forcedTab) { setTab(forcedTab); if (forcedTab === "cssd") loadCSSD(); } }, [forcedTab]);
   const [cssdList, setCssdList] = useState([]);
   const [cssdOpen, setCssdOpen] = useState(false);
   const [cssdForm, setCssdForm] = useState({ tray_code: "CSSD-GEN-101", autoclave_no: "AC-1", temp_celsius: 134, duration_min: 30, indicator_status: "Pass", tray_status: "Autoclaved" });
@@ -126,12 +127,14 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
   return (
     <div className="card">
       <div className="between">
+        {!forcedTab ? (
         <Tabs active={tab} onChange={(t) => { setTab(t); if (t === "cssd") loadCSSD(); }} items={[
           { id: "ot", label: `Surgery Schedule (${otList.length})` },
           { id: "icu", label: `ICU Monitoring (${icuLogs.length})` },
           { id: "diag", label: `Lab & Scans (${diagnostics.length})` },
           { id: "cssd", label: `CSSD Sterilization (${cssdList.length})` },
         ]} />
+        ) : <div className="muted" style={{ fontSize: 13 }}>Diagnostics, OT & Sterilization</div>}
         <div className="row">
           {tab === "ot" && <button className="btn btn-primary" onClick={() => setOtOpen(true)}>+ Schedule OT</button>}
           {tab === "cssd" && <button className="btn btn-primary" onClick={() => setCssdOpen(true)}>+ Log Autoclave Cycle</button>}

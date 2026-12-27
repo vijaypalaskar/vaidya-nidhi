@@ -251,8 +251,36 @@ func (h *handler) decideLeave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `UPDATE staff_leaves SET status = $3, decided_by = $4 WHERE tenant_id = $1::uuid AND id = $2`, id.TenantID, lid, in.Status, id.Username)
-		return err
+		var empUser, empName string
+		var fromD, toD time.Time
+		if err := tx.QueryRow(r.Context(), `
+			UPDATE staff_leaves SET status = $3, decided_by = $4
+			WHERE tenant_id = $1::uuid AND id = $2
+			RETURNING employee_username, employee_name, from_date, to_date
+		`, id.TenantID, lid, in.Status, id.Username).Scan(&empUser, &empName, &fromD, &toD); err != nil {
+			return err
+		}
+		// Auto-mark approved leave days into staff_attendance (source='LeaveAuto')
+		if in.Status == "Approved" {
+			var eid int64
+			var shift string
+			if err := tx.QueryRow(r.Context(), `
+				SELECT id, shift_name FROM staff_employees
+				WHERE tenant_id = $1::uuid AND (LOWER(username) = LOWER($2) OR LOWER(full_name) = LOWER($3))
+				ORDER BY (LOWER(username) = LOWER($2)) DESC LIMIT 1
+			`, id.TenantID, empUser, empName).Scan(&eid, &shift); err == nil {
+				for d := fromD; !d.After(toD); d = d.AddDate(0, 0, 1) {
+					_, _ = tx.Exec(r.Context(), `
+						INSERT INTO staff_attendance (tenant_id, employee_id, attendance_date, shift_name, status, source, marked_by, updated_at)
+						VALUES ($1::uuid, $2, $3::date, $4, 'Leave', 'LeaveAuto', $5, NOW())
+						ON CONFLICT (tenant_id, employee_id, attendance_date) DO UPDATE SET
+							status = 'Leave', source = 'LeaveAuto', marked_by = EXCLUDED.marked_by, updated_at = NOW()
+						WHERE staff_attendance.locked = FALSE
+					`, id.TenantID, eid, d.Format("2006-01-02"), shift, id.Username)
+				}
+			}
+		}
+		return nil
 	})
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": lid, "status": in.Status})
 }

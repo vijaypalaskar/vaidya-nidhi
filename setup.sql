@@ -161,6 +161,52 @@ BEGIN
             (v_endo_tenant_id, 'PCPNDT_FormF', 'FORMF-2026-09', 'Monthly USG Form F Submission', CURRENT_DATE + 5, 'Open', 'endo.admin'),
             (v_endo_tenant_id, 'BiomedicalAMC', 'AMC-VENT-04', 'Drager ICU Ventilator Annual Calibration', CURRENT_DATE + 40, 'Verified', 'endo.admin');
     END IF;
+
+    -- Seed realistic Endoworld Hospital multi-department staff roster (32 employees, idempotent)
+    INSERT INTO hr_payroll_settings (tenant_id) VALUES (v_endo_tenant_id) ON CONFLICT (tenant_id) DO NOTHING;
+    INSERT INTO staff_employees (tenant_id, employee_code, biometric_id, username, full_name, payroll_unit, department, designation, shift_name, phone, bank_account_no, ifsc_code, base_salary_paise, hra_paise, allowance_paise, pf_applicable, esic_applicable, pt_applicable, tds_applicable)
+    VALUES
+        -- Doctors (PF exempt, TDS applicable)
+        (v_endo_tenant_id, 'EWH-001', '1001', 'dr.deshmukh', 'Dr. Arvind Deshmukh', 'Hospital', 'Doctors', 'Senior Cardiologist', 'Morning', '9800000003', '100200300001', 'SBIN0001234', 15000000, 0, 2000000, FALSE, FALSE, FALSE, TRUE),
+        (v_endo_tenant_id, 'EWH-002', '1002', '', 'Dr. Pradeep Kulkarni', 'Hospital', 'Doctors', 'Physician (Internal Med)', 'Morning', '9800011002', '100200300002', 'SBIN0001234', 11000000, 0, 1500000, FALSE, FALSE, FALSE, TRUE),
+        (v_endo_tenant_id, 'EWH-003', '1003', '', 'Dr. Sneha Patil', 'Hospital', 'Doctors', 'Gynecologist & OB', 'Rotating', '9800011003', '100200300003', 'SBIN0001234', 12000000, 0, 1000000, FALSE, FALSE, FALSE, TRUE),
+        -- Assistant Doctors / RMOs
+        (v_endo_tenant_id, 'EWH-004', '1004', 'rmo.ewh', 'Dr. Nikhil Deshpande', 'Hospital', 'Assistant Doctors', 'RMO (Emergency)', 'Night', '9800000017', '100200300004', 'SBIN0001234', 4500000, 1000000, 500000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-005', '1005', '', 'Dr. Rohit Chavan', 'Hospital', 'Assistant Doctors', 'RMO (Ward)', 'Evening', '9800011005', '100200300005', 'SBIN0001234', 4200000, 800000, 500000, TRUE, FALSE, TRUE, FALSE),
+        -- Nursing (Sisters & Brothers)
+        (v_endo_tenant_id, 'EWH-006', '1006', 'matron.ewh', 'Sr. Rekha Waghmare', 'Hospital', 'Nursing', 'Nursing Head (Matron)', 'Morning', '9800000019', '100200300006', 'SBIN0001234', 3200000, 1000000, 500000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-007', '1007', 'nurse.ewh', 'Sr. Snehal More', 'Hospital', 'Nursing', 'ICU Sister', 'Morning', '9800000009', '100200300007', 'SBIN0001234', 1800000, 600000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-008', '1008', '', 'Sr. Kavita Pawar', 'Hospital', 'Nursing', 'Ward A Sister', 'Evening', '9800011008', '100200300008', 'SBIN0001234', 1400000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-009', '1009', '', 'Br. Sachin Shinde', 'Hospital', 'Nursing', 'Male Ward Brother', 'Night', '9800011009', '100200300009', 'SBIN0001234', 1350000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-010', '1010', '', 'Br. Mahesh Gaikwad', 'Hospital', 'Nursing', 'Casualty Brother', 'Rotating', '9800011010', '100200300010', 'SBIN0001234', 1300000, 350000, 200000, TRUE, TRUE, TRUE, FALSE),
+        -- OT Sisters & Brothers + Anesthetist
+        (v_endo_tenant_id, 'EWH-011', '1011', '', 'Sr. Sunita Kale', 'Hospital', 'OT & ICU', 'OT Sister', 'Morning', '9800011011', '100200300011', 'SBIN0001234', 1900000, 600000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-012', '1012', '', 'Br. Akash Suryawanshi', 'Hospital', 'OT & ICU', 'OT Brother', 'Morning', '9800011012', '100200300012', 'SBIN0001234', 1450000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-013', '1013', 'anesth.ewh', 'Dr. Meera Gokhale', 'Hospital', 'OT & ICU', 'Anesthetist', 'Rotating', '9800000018', '100200300013', 'SBIN0001234', 10000000, 0, 1000000, FALSE, FALSE, FALSE, TRUE),
+        -- Radiology, Front Office, Billing, Security & Housekeeping
+        (v_endo_tenant_id, 'EWH-014', '1014', 'radio.ewh', 'Dr. Sameer Joshi', 'Hospital', 'Radiology', 'Radiologist', 'Morning', '9800000012', '100200300014', 'SBIN0001234', 9500000, 0, 500000, FALSE, FALSE, FALSE, TRUE),
+        (v_endo_tenant_id, 'EWH-015', '1015', 'frontdesk.ewh', 'Priya Kulkarni', 'Hospital', 'Front Office', 'Reception Executive', 'Morning', '9800000004', '100200300015', 'SBIN0001234', 1200000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-016', '1016', 'billing.ewh', 'Pooja Sawant', 'Hospital', 'Billing', 'Billing Executive', 'Morning', '9800000013', '100200300016', 'SBIN0001234', 1600000, 500000, 200000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-017', '1017', 'cashier.ewh', 'Manish Tiwari', 'Hospital', 'Billing', 'Cashier', 'Evening', '9800000023', '100200300017', 'SBIN0001234', 1350000, 400000, 150000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-018', '1018', 'tpa.ewh', 'Sagar Kulkarni', 'Hospital', 'Billing', 'TPA / MJPJAY Desk', 'Morning', '9800000024', '100200300018', 'SBIN0001234', 1750000, 500000, 250000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-019', '1019', 'guard.ewh', 'Suresh Jadhav', 'Hospital', 'Security', 'Security Supervisor', 'Night', '9800000005', '100200300019', 'SBIN0001234', 1100000, 300000, 150000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'EWH-020', '1020', 'hk.ewh', 'Sunita Shinde', 'Hospital', 'Housekeeping', 'Housekeeping Supervisor', 'Morning', '9800000006', '100200300020', 'SBIN0001234', 1050000, 300000, 150000, TRUE, TRUE, TRUE, FALSE),
+        -- Pathology Unit (Separate / Combined via Admin setting)
+        (v_endo_tenant_id, 'PAT-001', '2001', 'lab.ewh', 'Dr. Kavita Bhosale', 'Pathology', 'Pathology', 'Pathologist', 'Morning', '9800000011', '100200300021', 'SBIN0001234', 7500000, 0, 1000000, FALSE, FALSE, FALSE, TRUE),
+        (v_endo_tenant_id, 'PAT-002', '2002', 'phleb.ewh', 'Ajay Pawar', 'Pathology', 'Pathology', 'Phlebotomist', 'Morning', '9800000008', '100200300022', 'SBIN0001234', 1150000, 350000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'PAT-003', '2003', '', 'Nilesh More', 'Pathology', 'Pathology', 'Lab Technician', 'Evening', '9800012003', '100200300023', 'SBIN0001234', 1300000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        -- Medical Store / Pharmacy Unit (Separate / Combined via Admin setting)
+        (v_endo_tenant_id, 'MED-001', '3001', 'pharma.ewh', 'Nitin Kale', 'Pharmacy', 'Pharmacy', 'Chief Pharmacist', 'Morning', '9800000010', '100200300024', 'SBIN0001234', 2400000, 800000, 300000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'MED-002', '3002', '', 'Swapnil Deshmukh', 'Pharmacy', 'Pharmacy', 'Pharmacist (Shift 2)', 'Evening', '9800013002', '100200300025', 'SBIN0001234', 1500000, 400000, 200000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'MED-003', '3003', '', 'Neha Joshi', 'Pharmacy', 'Pharmacy', 'Pharmacy Assistant', 'Morning', '9800013003', '100200300026', 'SBIN0001234', 1050000, 300000, 150000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'MED-004', '3004', 'store.ewh', 'Ganesh Salunkhe', 'Pharmacy', 'Stores', 'Store Manager', 'Morning', '9800000022', '100200300027', 'SBIN0001234', 1800000, 500000, 250000, TRUE, FALSE, TRUE, FALSE),
+        -- Canteen Unit (Separate / Combined via Admin setting, synced with canteen_staff)
+        (v_endo_tenant_id, 'CAN-001', '4001', 'canteen.ewh', 'Ramesh Patil', 'Canteen', 'Canteen', 'Canteen Manager', 'Morning', '9800000007', '100200300028', 'SBIN0001234', 1600000, 400000, 200000, TRUE, FALSE, TRUE, FALSE),
+        (v_endo_tenant_id, 'CAN-002', '4002', '', 'Deepak Rathod', 'Canteen', 'Canteen', 'Head Cook', 'Morning', '9800014002', '100200300029', 'SBIN0001234', 1200000, 300000, 150000, TRUE, TRUE, TRUE, FALSE),
+        (v_endo_tenant_id, 'CAN-003', '4003', '', 'Sanjay Kale', 'Canteen', 'Canteen', 'Assistant Cook', 'Evening', '9800014003', '100200300030', 'SBIN0001234', 950000, 250000, 100000, TRUE, TRUE, FALSE, FALSE),
+        (v_endo_tenant_id, 'CAN-004', '4004', '', 'Savita Shinde', 'Canteen', 'Canteen', 'Kitchen Helper', 'Morning', '9800014004', '100200300031', 'SBIN0001234', 850000, 200000, 100000, FALSE, TRUE, FALSE, FALSE),
+        (v_endo_tenant_id, 'CAN-005', '4005', '', 'Rahul Pawar', 'Canteen', 'Canteen', 'Diet Tray Runner', 'Evening', '9800014005', '100200300032', 'SBIN0001234', 900000, 200000, 100000, TRUE, TRUE, FALSE, FALSE)
+    ON CONFLICT (tenant_id, employee_code) DO NOTHING;
 END $$;
 
 COMMIT;

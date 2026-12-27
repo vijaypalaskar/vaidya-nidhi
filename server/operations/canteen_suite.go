@@ -349,10 +349,20 @@ func (h *handler) createCanteenStaff(w http.ResponseWriter, r *http.Request) {
 	}
 	var sid int64
 	err := platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `
+		if err := tx.QueryRow(r.Context(), `
 			INSERT INTO canteen_staff (tenant_id, full_name, role_title, shift_name, phone)
 			VALUES ($1::uuid, $2, $3, $4, $5) RETURNING id
-		`, id.TenantID, in.FullName, in.RoleTitle, in.ShiftName, in.Phone).Scan(&sid)
+		`, id.TenantID, in.FullName, in.RoleTitle, in.ShiftName, in.Phone).Scan(&sid); err != nil {
+			return err
+		}
+		// Always-on auto-sync into unified staff_employees (Canteen unit)
+		ecode := "CAN-S" + time.Now().Format("01021504")
+		_, _ = tx.Exec(r.Context(), `
+			INSERT INTO staff_employees (tenant_id, employee_code, full_name, payroll_unit, department, designation, shift_name, phone, canteen_staff_id, active)
+			VALUES ($1::uuid, $2, $3, 'Canteen', 'Canteen', $4, $5, $6, $7, TRUE)
+			ON CONFLICT (tenant_id, employee_code) DO NOTHING
+		`, id.TenantID, ecode, in.FullName, in.RoleTitle, in.ShiftName, in.Phone, sid)
+		return nil
 	})
 	if err != nil {
 		platform.DatabaseError(h.Logger, w, "create canteen staff", err)
@@ -382,6 +392,29 @@ func (h *handler) updateCanteenStaff(w http.ResponseWriter, r *http.Request) {
 			    shift_name = COALESCE(NULLIF($4,''), shift_name)
 			WHERE tenant_id = $1::uuid AND id = $2
 		`, id.TenantID, sid, in.AttendanceStatus, in.ShiftName)
+		// Always-on sync to staff_employees & today's staff_attendance
+		if in.ShiftName != "" {
+			_, _ = tx.Exec(r.Context(), `UPDATE staff_employees SET shift_name = $3 WHERE tenant_id = $1::uuid AND canteen_staff_id = $2`, id.TenantID, sid, in.ShiftName)
+		}
+		if in.AttendanceStatus != "" {
+			var eid int64
+			var empShift string
+			if err2 := tx.QueryRow(r.Context(), `SELECT id, shift_name FROM staff_employees WHERE tenant_id = $1::uuid AND canteen_staff_id = $2 LIMIT 1`, id.TenantID, sid).Scan(&eid, &empShift); err2 == nil {
+				st := "Present"
+				if in.AttendanceStatus == "Absent" {
+					st = "Absent"
+				} else if in.AttendanceStatus == "Off" {
+					st = "WeekOff"
+				}
+				_, _ = tx.Exec(r.Context(), `
+					INSERT INTO staff_attendance (tenant_id, employee_id, attendance_date, shift_name, status, source, marked_by, updated_at)
+					VALUES ($1::uuid, $2, CURRENT_DATE, $3, $4, 'CanteenSync', $5, NOW())
+					ON CONFLICT (tenant_id, employee_id, attendance_date) DO UPDATE SET
+						status = EXCLUDED.status, shift_name = EXCLUDED.shift_name, source = 'CanteenSync', updated_at = NOW()
+					WHERE staff_attendance.locked = FALSE
+				`, id.TenantID, eid, empShift, st, id.Username)
+			}
+		}
 		return err
 	})
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": sid, "updated": true})
@@ -395,6 +428,7 @@ func (h *handler) deleteCanteenStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		_, _ = tx.Exec(r.Context(), `UPDATE staff_employees SET active = FALSE WHERE tenant_id = $1::uuid AND canteen_staff_id = $2`, id.TenantID, sid)
 		_, err := tx.Exec(r.Context(), `DELETE FROM canteen_staff WHERE tenant_id = $1::uuid AND id = $2`, id.TenantID, sid)
 		return err
 	})

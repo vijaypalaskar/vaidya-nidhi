@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 
-export function HospitalOpsPage({ session, notify }) {
-  const [tab, setTab] = useState("assets");
+export function HospitalOpsPage({ session, notify, forcedTab = "" }) {
+  const [tab, setTab] = useState(forcedTab || "assets");
+  useEffect(() => { if (forcedTab) setTab(forcedTab); }, [forcedTab]);
   const [assets, setAssets] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [notices, setNotices] = useState([]);
@@ -149,7 +150,7 @@ export function HospitalOpsPage({ session, notify }) {
   return (
     <div className="card">
       <div className="between">
-        <Tabs active={tab} onChange={setTab} items={tabs} />
+        {!forcedTab ? <Tabs active={tab} onChange={setTab} items={tabs} /> : <div className="muted" style={{ fontSize: 13 }}>Operations & Support</div>}
         <div className="row">
           {tab === "assets" && canAssets && <button className="btn btn-primary" onClick={() => setAssetOpen(true)}>+ Register Asset</button>}
           {tab === "helpdesk" && canHelpdesk && <button className="btn btn-primary" onClick={() => setTicketOpen(true)}>+ Raise Ticket</button>}
