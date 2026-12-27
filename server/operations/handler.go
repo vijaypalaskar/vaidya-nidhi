@@ -21,6 +21,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("GET /api/ops/canteen", h.listCanteen)
 	mux.HandleFunc("POST /api/ops/canteen", h.createCanteenOrder)
 	mux.HandleFunc("POST /api/ops/canteen/{id}/deliver", h.confirmMealQR)
+	h.registerCanteenSuiteRoutes(mux)
 	mux.HandleFunc("GET /api/ops/contracts", h.listContracts)
 	mux.HandleFunc("GET /api/ops/contracts/export.csv", h.exportContractsCSV)
 	mux.HandleFunc("POST /api/ops/contracts", h.createContract)

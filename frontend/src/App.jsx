@@ -12,6 +12,7 @@ const OtLisPage = lazy(() => import("./features/otlis/OtLisPage.jsx").then((m) =
 const PharmacyPage = lazy(() => import("./features/pharmacy/PharmacyPage.jsx").then((m) => ({ default: m.PharmacyPage })));
 const BillingPage = lazy(() => import("./features/billing/BillingPage.jsx").then((m) => ({ default: m.BillingPage })));
 const CanteenPage = lazy(() => import("./features/canteen/CanteenPage.jsx").then((m) => ({ default: m.CanteenPage })));
+const FieldOpsPage = lazy(() => import("./features/fieldops/FieldOpsPage.jsx").then((m) => ({ default: m.FieldOpsPage })));
 const HospitalOpsPage = lazy(() => import("./features/hospitalops/HospitalOpsPage.jsx").then((m) => ({ default: m.HospitalOpsPage })));
 const VendorsPage = lazy(() => import("./features/vendors/VendorsPage.jsx").then((m) => ({ default: m.VendorsPage })));
 const CompliancePage = lazy(() => import("./features/compliance/CompliancePage.jsx").then((m) => ({ default: m.CompliancePage })));
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { id: "pharmacy", icon: "💊" },
   { id: "billing", icon: "💳" },
   { id: "canteen", icon: "🍲" },
+  { id: "field_ops", icon: "🚨" },
   { id: "hospitalops", icon: "🛠️" },
   { id: "vendors", icon: "🧾" },
   { id: "compliance", icon: "🛡️" },
@@ -65,11 +67,11 @@ const ROLE_NAV_ALLOWLIST = {
   BiomedicalEngineer: ["overview", "hospitalops"],
   HR: ["overview", "vendors", "compliance", "users", "hospitalops"],
   ReferringGP: ["opd"],
-  Security: ["canteen", "hospitalops"],
-  Housekeeping: ["canteen", "hospitalops"],
+  Security: ["field_ops", "hospitalops"],
+  Housekeeping: ["field_ops", "hospitalops"],
   CanteenStaff: ["canteen", "hospitalops"],
-  Phlebotomist: ["canteen", "hospitalops"],
-  AmbulanceDriver: ["canteen", "hospitalops"],
+  Phlebotomist: ["field_ops", "hospitalops"],
+  AmbulanceDriver: ["field_ops", "hospitalops"],
   Patient: ["overview"],
   Family: ["overview"],
 };
@@ -267,6 +269,7 @@ export default function App() {
   async function handleLogout() {
     await request("/api/logout", { method: "POST" }).catch(() => {});
     setSession(null);
+    setPage("overview");
   }
 
   if (loading) {
@@ -448,6 +451,7 @@ export default function App() {
             {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
             {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
             {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
+            {page === "field_ops" && <FieldOpsPage session={session} notify={notify} />}
             {page === "hospitalops" && <HospitalOpsPage session={session} notify={notify} />}
             {page === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
             {page === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}

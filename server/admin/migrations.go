@@ -842,6 +842,97 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON consumer_care_items TO vaidya_app;
 GRANT USAGE, SELECT ON SEQUENCE consumer_care_items_id_seq TO vaidya_app;
 `,
 	},
+	{
+		version: 11,
+		name:    "phase4_canteen_pharmacy_orders",
+		sql: `
+-- Canteen Menu & Rates
+CREATE TABLE IF NOT EXISTS canteen_menu_items (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Lunch' CHECK (category IN ('Breakfast','Lunch','Dinner','Diet','Beverage','Snack')),
+    diet_tag TEXT NOT NULL DEFAULT 'Normal',
+    price_paise BIGINT NOT NULL DEFAULT 0,
+    available BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Kitchen Grocery, Vegetable & Raw Material Stock
+CREATE TABLE IF NOT EXISTS canteen_inventory (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    item_name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Groceries' CHECK (category IN ('Vegetables','Groceries','Dairy','Gas','Packaging','Other')),
+    quantity NUMERIC(10,2) NOT NULL DEFAULT 0,
+    unit TEXT NOT NULL DEFAULT 'kg',
+    reorder_level NUMERIC(10,2) NOT NULL DEFAULT 5,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Kitchen Supplier Orders (Groceries, Vegetables, Dairy, etc.)
+CREATE TABLE IF NOT EXISTS canteen_purchases (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    vendor_name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Vegetables',
+    item_summary TEXT NOT NULL,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Ordered','Received','Cancelled')),
+    ordered_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Canteen Staff & Shift Attendance
+CREATE TABLE IF NOT EXISTS canteen_staff (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    full_name TEXT NOT NULL,
+    role_title TEXT NOT NULL DEFAULT 'Cook',
+    shift_name TEXT NOT NULL DEFAULT 'Morning',
+    phone TEXT NOT NULL DEFAULT '',
+    attendance_status TEXT NOT NULL DEFAULT 'Present' CHECK (attendance_status IN ('Present','Absent','Off')),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Pharmacy Orders & Patient Prescription Uploads (Full CRUD + History)
+CREATE TABLE IF NOT EXISTS pharmacy_orders (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    order_no TEXT NOT NULL,
+    patient_name TEXT NOT NULL,
+    patient_phone TEXT NOT NULL DEFAULT '',
+    doctor_name TEXT NOT NULL DEFAULT '',
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_paise BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Draft','Pending','Dispensed','Cancelled')),
+    prescription_file_id BIGINT REFERENCES uploaded_documents(id) ON DELETE SET NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, order_no)
+);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    p4_tables TEXT[] := ARRAY['canteen_menu_items','canteen_inventory','canteen_purchases','canteen_staff','pharmacy_orders'];
+BEGIN
+    FOREACH tbl IN ARRAY p4_tables LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON SEQUENCE canteen_menu_items_id_seq, canteen_inventory_id_seq, canteen_purchases_id_seq, canteen_staff_id_seq, pharmacy_orders_id_seq TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

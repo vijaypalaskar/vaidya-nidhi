@@ -1,11 +1,109 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
 import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
 
 export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, notify }) {
-  const [tab, setTab] = useState("stock");
+  const [tab, setTab] = useState("orders");
+  const [orders, setOrders] = useState([]);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [editOrder, setEditOrder] = useState(null);
+  const [rxFile, setRxFile] = useState(null);
+  const [ordForm, setOrdForm] = useState({ patient_name: "", patient_phone: "", doctor_name: "", items_text: "", total_inr: 0, status: "Pending", notes: "" });
   const [addOpen, setAddOpen] = useState(false);
+
+  async function loadOrders() {
+    try {
+      const data = await request("/api/pharmacy/orders");
+      setOrders(data);
+    } catch { setOrders([]); }
+  }
+
+  useEffect(() => { loadOrders(); }, []);
+
+  async function saveOrder(e) {
+    e.preventDefault();
+    try {
+      let rxFileId = editOrder?.prescription_file_id || 0;
+      if (rxFile) {
+        const fd = new FormData();
+        fd.append("category", "clinical");
+        fd.append("file", rxFile);
+        const uploaded = await request("/api/files", { method: "POST", body: fd });
+        rxFileId = uploaded.id || 0;
+      }
+      const items = ordForm.items_text
+        ? ordForm.items_text.split(",").map((s) => ({ name: s.trim() })).filter((i) => i.name)
+        : [];
+      if (editOrder) {
+        await request(`/api/pharmacy/orders/${editOrder.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            patient_name: ordForm.patient_name,
+            patient_phone: ordForm.patient_phone,
+            doctor_name: ordForm.doctor_name,
+            total_inr: Number(ordForm.total_inr || 0),
+            status: ordForm.status,
+            prescription_file_id: rxFileId,
+            notes: ordForm.notes,
+          }),
+        });
+        notify(`Order ${editOrder.order_no} updated`);
+      } else {
+        const created = await request("/api/pharmacy/orders", {
+          method: "POST",
+          body: JSON.stringify({
+            patient_name: ordForm.patient_name,
+            patient_phone: ordForm.patient_phone,
+            doctor_name: ordForm.doctor_name,
+            items,
+            total_inr: Number(ordForm.total_inr || 0),
+            status: ordForm.status,
+            prescription_file_id: rxFileId,
+            notes: ordForm.notes,
+          }),
+        });
+        notify(`Order ${created.order_no} saved`);
+      }
+      setOrderOpen(false);
+      setEditOrder(null);
+      setRxFile(null);
+      setOrdForm({ patient_name: "", patient_phone: "", doctor_name: "", items_text: "", total_inr: 0, status: "Pending", notes: "" });
+      loadOrders();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function setOrderStatus(id, status) {
+    try {
+      await request(`/api/pharmacy/orders/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+      notify(`Order marked ${status}`);
+      loadOrders();
+    } catch (err) { notify(err.message); }
+  }
+
+  async function deleteOrder(id) {
+    try {
+      await request(`/api/pharmacy/orders/${id}`, { method: "DELETE" });
+      notify("Order deleted");
+      loadOrders();
+    } catch (err) { notify(err.message); }
+  }
+
+  function openEditOrder(o) {
+    setEditOrder(o);
+    setRxFile(null);
+    const itemsList = Array.isArray(o.items) ? o.items.map((i) => i.name || i).join(", ") : "";
+    setOrdForm({
+      patient_name: o.patient_name || "",
+      patient_phone: o.patient_phone || "",
+      doctor_name: o.doctor_name || "",
+      items_text: itemsList,
+      total_inr: o.total_inr || 0,
+      status: o.status || "Pending",
+      notes: o.notes || "",
+    });
+    setOrderOpen(true);
+  }
   const [narcOpen, setNarcOpen] = useState(false);
   const [posOpen, setPosOpen] = useState(false);
   const [posForm, setPosForm] = useState({ drug_name: "", quantity: 1, patient_name: "" });
@@ -69,12 +167,16 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
     <div className="card">
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
+          { id: "orders", label: `Orders & Rx (${orders.length})` },
           { id: "stock", label: `Medicine Stock (${batches.length})` },
           { id: "indents", label: `Ward Requests (${indents.length})` },
           { id: "narcotics", label: `Controlled Drugs (${narcotics.length})` },
           { id: "pos", label: `Supplier Orders (${pos.length})` },
         ]} />
         <div className="row">
+          {tab === "orders" && (
+            <button className="btn btn-primary" onClick={() => { setEditOrder(null); setRxFile(null); setOrdForm({ patient_name: "", patient_phone: "", doctor_name: "", items_text: "", total_inr: 0, status: "Pending", notes: "" }); setOrderOpen(true); }}>+ New Order / Upload Rx</button>
+          )}
           {tab === "stock" && (
             <>
               <CsvImportButton
@@ -95,6 +197,42 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
           {tab === "narcotics" && <button className="btn btn-danger" onClick={() => setNarcOpen(true)}>+ Log Schedule X</button>}
         </div>
       </div>
+
+      {tab === "orders" && (
+        <div className="table-wrap mt-2">
+          <table>
+            <thead><tr><th>Order #</th><th>Patient</th><th>Doctor</th><th>Prescription</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td><strong>{o.order_no}</strong><div className="muted" style={{ fontSize: 11 }}>{String(o.created_at).slice(0, 10)}</div></td>
+                  <td><strong>{o.patient_name}</strong><div className="muted" style={{ fontSize: 11 }}>{o.patient_phone || "-"}</div></td>
+                  <td>{o.doctor_name || "-"}</td>
+                  <td>
+                    {o.prescription_file_id > 0 ? (
+                      <a className="btn" href={`/api/files/${o.prescription_file_id}/download`} target="_blank" rel="noreferrer">📄 {o.prescription_name || "View Rx"}</a>
+                    ) : <span className="muted" style={{ fontSize: 12 }}>None</span>}
+                  </td>
+                  <td><strong>₹{Number(o.total_inr || 0).toLocaleString("en-IN")}</strong></td>
+                  <td><StatusBadge status={o.status} /></td>
+                  <td>
+                    <div className="row">
+                      {o.status !== "Dispensed" && o.status !== "Cancelled" && (
+                        <button className="btn btn-primary" onClick={() => setOrderStatus(o.id, "Dispensed")}>Dispense</button>
+                      )}
+                      <button className="btn" onClick={() => openEditOrder(o)}>Edit</button>
+                      <button className="btn btn-danger" onClick={() => deleteOrder(o.id)}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {orders.length === 0 && (
+                <tr><td colSpan={7} className="muted">No patient medicine orders yet. Click "+ New Order / Upload Rx" to create one.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {tab === "stock" && (
         <div className="table-wrap">
@@ -164,6 +302,32 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
             <Field label="Patient Name"><input className="input" value={posForm.patient_name} onChange={(e) => setPosForm({ ...posForm, patient_name: e.target.value })} placeholder="Walk-in / OPD" /></Field>
           </div>
           <button className="btn btn-primary" type="submit">Deduct Oldest Batch & Bill</button>
+        </form>
+      </Modal>
+
+      <Modal open={orderOpen} title={editOrder ? `Edit Order: ${editOrder.order_no}` : "New Medicine Order & Prescription Upload"} onClose={() => setOrderOpen(false)}>
+        <form onSubmit={saveOrder} className="grid" style={{ gap: 10 }}>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Patient Name"><input className="input" required value={ordForm.patient_name} onChange={(e) => setOrdForm({ ...ordForm, patient_name: e.target.value })} /></Field>
+            <Field label="Mobile Number"><input className="input" value={ordForm.patient_phone} onChange={(e) => setOrdForm({ ...ordForm, patient_phone: e.target.value })} /></Field>
+          </div>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Doctor Name"><input className="input" value={ordForm.doctor_name} onChange={(e) => setOrdForm({ ...ordForm, doctor_name: e.target.value })} placeholder="Dr. Deshmukh" /></Field>
+            <Field label="Order Amount (₹)"><input className="input" type="number" step="0.01" min="0" value={ordForm.total_inr} onChange={(e) => setOrdForm({ ...ordForm, total_inr: e.target.value })} /></Field>
+          </div>
+          <Field label="Medicines (comma separated)"><input className="input" value={ordForm.items_text} onChange={(e) => setOrdForm({ ...ordForm, items_text: e.target.value })} placeholder="Tab Paracetamol 650, Tab Azithromycin 500" /></Field>
+          <div className="grid grid-2" style={{ gap: 10 }}>
+            <Field label="Order Status">
+              <select className="input" value={ordForm.status} onChange={(e) => setOrdForm({ ...ordForm, status: e.target.value })}>
+                <option>Draft</option><option>Pending</option><option>Dispensed</option><option>Cancelled</option>
+              </select>
+            </Field>
+            <Field label="Upload Patient Prescription (PDF/JPG/PNG)">
+              <input className="input" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setRxFile(e.target.files?.[0] || null)} />
+            </Field>
+          </div>
+          <Field label="Notes"><input className="input" value={ordForm.notes} onChange={(e) => setOrdForm({ ...ordForm, notes: e.target.value })} /></Field>
+          <button className="btn btn-primary" type="submit">{editOrder ? "Save Changes" : "Create Order"}</button>
         </form>
       </Modal>
     </div>

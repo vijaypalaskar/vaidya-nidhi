@@ -16,6 +16,7 @@ const required = [
   "src/features/pharmacy/PharmacyPage.jsx",
   "src/features/billing/BillingPage.jsx",
   "src/features/canteen/CanteenPage.jsx",
+  "src/features/fieldops/FieldOpsPage.jsx",
   "src/features/hospitalops/HospitalOpsPage.jsx",
   "src/components/CommandPalette.jsx",
   "src/features/vendors/VendorsPage.jsx",
