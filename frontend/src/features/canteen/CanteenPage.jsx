@@ -17,6 +17,8 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
   const [inventory, setInventory] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [staff, setStaff] = useState([]);
+  const [dietSheet, setDietSheet] = useState([]);
+  const [pnl, setPnl] = useState({ collection_inr: 0, expense_inr: 0, net_profit_inr: 0 });
 
   const [orderOpen, setOrderOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,18 +34,22 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
 
   async function loadSuite() {
     const safe = (url, fb) => request(url).catch(() => fb);
-    const [sum, m, inv, po, st] = await Promise.all([
+    const [sum, m, inv, po, st, ds, pn] = await Promise.all([
       safe("/api/ops/canteen/summary", summary),
       safe("/api/ops/canteen/menu", []),
       safe("/api/ops/canteen/inventory", []),
       safe("/api/ops/canteen/purchases", []),
       safe("/api/ops/canteen/staff", []),
+      safe("/api/ops/canteen/diet-sheet", []),
+      safe("/api/ops/canteen/pnl", { collection_inr: 0, expense_inr: 0, net_profit_inr: 0 }),
     ]);
     setSummary(sum);
     setMenu(m);
     setInventory(inv);
     setPurchases(po);
     setStaff(st);
+    setDietSheet(ds);
+    setPnl(pn);
   }
 
   useEffect(() => { loadSuite(); }, [canteen.length]);
@@ -164,7 +170,8 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
             { id: "inventory", label: `Groceries & Veg Stock (${inventory.length})` },
             { id: "purchases", label: `Supplier Orders (${purchases.length})` },
             { id: "staff", label: `Canteen Staff (${staff.length})` },
-            { id: "collections", label: "Monthly / Yearly Summary" },
+            { id: "diet_sheet", label: `Ward Diet Sheet (${dietSheet.length})` },
+            { id: "collections", label: "Collections & Profit" },
           ]} />
           <div className="row">
             {tab === "orders" && <button className="btn btn-primary" onClick={() => setOrderOpen(true)}>+ New Meal Order</button>}
@@ -303,6 +310,18 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
           </div>
         )}
 
+        {tab === "diet_sheet" && (
+          <div className="table-wrap mt-2">
+            <table>
+              <thead><tr><th>Bed</th><th>Patient</th><th>IPD #</th><th>Diet Plan</th><th>Diagnosis</th></tr></thead>
+              <tbody>
+                {dietSheet.map((d) => <tr key={d.ipd_number}><td><strong>{d.bed_code}</strong></td><td>{d.patient_name}</td><td>{d.ipd_number}</td><td><span className="badge badge-brand">{d.diet_order}</span></td><td>{d.diagnosis}</td></tr>)}
+                {dietSheet.length === 0 && <tr><td colSpan={5} className="muted">No admitted patients right now.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+
         {tab === "collections" && (
           <div className="grid grid-3 mt-2" style={{ gap: 12 }}>
             <div className="card" style={{ background: "var(--surface-subtle)" }}>
@@ -319,6 +338,11 @@ export function CanteenPage({ canteen, onRefresh, notify }) {
               <h4>Yearly Collection</h4>
               <div style={{ fontSize: 28, fontWeight: 700, marginTop: 6 }}>₹{Number(summary.yearly_inr || 0).toLocaleString("en-IN")}</div>
               <div className="muted">{summary.yearly_orders || 0} orders this year</div>
+            </div>
+            <div className="card" style={{ background: "var(--surface-subtle)" }}>
+              <h4>Net Profit (Collection − Purchases)</h4>
+              <div style={{ fontSize: 26, fontWeight: 700, marginTop: 6, color: pnl.net_profit_inr >= 0 ? "var(--brand)" : "#B91C1C" }}>₹{Number(pnl.net_profit_inr || 0).toLocaleString("en-IN")}</div>
+              <div className="muted">Purchases: ₹{Number(pnl.expense_inr || 0).toLocaleString("en-IN")}</div>
             </div>
           </div>
         )}

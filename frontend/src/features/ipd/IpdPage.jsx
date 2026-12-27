@@ -14,6 +14,7 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
   const [dischargeCL, setDischargeCL] = useState({ doctor: false, nursing: false, pharmacy: false, billing: false, security: false });
   const [forceOverride, setForceOverride] = useState(false);
   const [summary, setSummary] = useState("");
+  const [wristband, setWristband] = useState(null);
   const [form, setForm] = useState({ patient_id: "", bed_id: "", admission_type: "Routine", diagnosis: "", diet_order: "Normal" });
 
   function parseCL(val, fallback) {
@@ -191,6 +192,7 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
                     <div className="row">
                       <button className="btn" onClick={() => openChecklists(a)}>Checklists</button>
                       <button className="btn" onClick={() => openNursing(a)}>Vitals/MAR</button>
+                      <button className="btn" onClick={() => setWristband(a)}>Wristband</button>
                       {a.status === "Admitted" ? (
                         <button className="btn btn-primary" onClick={() => { setDischargeTarget(a); setSummary(a.discharge_summary || ""); }}>Discharge</button>
                       ) : (
@@ -304,6 +306,22 @@ export function IpdPage({ wards, admissions, patients, onRefresh, notify }) {
           <br />
           Recent MAR ({nursingData.mar.length}): {nursingData.mar.slice(0, 3).map((m) => `${m.drug_name} (${m.status})`).join(" · ") || "None"}
         </div>
+      </Modal>
+
+      <Modal open={Boolean(wristband)} title="Patient QR Wristband (Thermal Print)" onClose={() => setWristband(null)}>
+        {wristband && (
+          <div className="thermal-slip" style={{ border: "2px dashed var(--border)", padding: 14, borderRadius: 10, textAlign: "center" }}>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{wristband.patient_name}</div>
+            <div className="muted" style={{ fontSize: 12 }}>UHID: <strong>{wristband.uhid}</strong> · IPD: <strong>{wristband.ipd_number}</strong></div>
+            <div className="mt-1">Bed: <strong>{wristband.bed_code || "Unassigned"}</strong> · Diet: <strong>{wristband.diet_order}</strong></div>
+            <div className="mt-2" style={{ display: "inline-block", padding: "10px 14px", border: "2px solid #0f172a", borderRadius: 8, fontFamily: "monospace", letterSpacing: 1 }}>
+              QR | {wristband.ipd_number} | {wristband.uhid}
+            </div>
+            <div className="mt-2">
+              <button className="btn btn-primary" onClick={() => window.print()}>🖨 Print 80mm Wristband</button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

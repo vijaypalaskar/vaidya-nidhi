@@ -384,7 +384,7 @@ func (h *handler) decideVoucher(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) listRolePerms(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
-	out := make([]map[string]any, 0)
+	overrides := make(map[string]map[string]any)
 	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT role, permissions, updated_by, updated_at FROM role_permissions WHERE tenant_id = $1::uuid ORDER BY role`, id.TenantID)
 		if err != nil {
@@ -396,11 +396,28 @@ func (h *handler) listRolePerms(w http.ResponseWriter, r *http.Request) {
 			var perms json.RawMessage
 			var ua time.Time
 			if rows.Scan(&role, &perms, &ub, &ua) == nil {
-				out = append(out, map[string]any{"role": role, "permissions": perms, "updated_by": ub, "updated_at": ua})
+				overrides[role] = map[string]any{"permissions": perms, "updated_by": ub, "updated_at": ua}
 			}
 		}
 		return nil
 	})
+	allRoles := []string{
+		"HospitalAdmin", "MedicalSuperintendent", "Doctor", "AssistantDoctor", "Anesthetist",
+		"Nurse", "NursingHead", "Dietitian", "Physiotherapist", "Reception", "Pharmacist",
+		"StoreManager", "LabTech", "Radiologist", "Billing", "Cashier", "TPADesk", "Accountant",
+		"MRD", "BiomedicalEngineer", "HR", "ReferringGP", "Security", "Housekeeping",
+		"CanteenStaff", "Phlebotomist", "AmbulanceDriver", "Patient", "Family",
+	}
+	out := make([]map[string]any, 0, len(allRoles))
+	for _, role := range allRoles {
+		entry := map[string]any{"role": role, "permissions": json.RawMessage(`{}`), "defaults": auth.EffectiveDefaults(role)}
+		if ov, ok := overrides[role]; ok {
+			entry["permissions"] = ov["permissions"]
+			entry["updated_by"] = ov["updated_by"]
+			entry["updated_at"] = ov["updated_at"]
+		}
+		out = append(out, entry)
+	}
 	platform.WriteJSON(w, http.StatusOK, out)
 }
 

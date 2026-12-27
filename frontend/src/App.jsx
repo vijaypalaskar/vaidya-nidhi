@@ -12,6 +12,10 @@ const OtLisPage = lazy(() => import("./features/otlis/OtLisPage.jsx").then((m) =
 const PharmacyPage = lazy(() => import("./features/pharmacy/PharmacyPage.jsx").then((m) => ({ default: m.PharmacyPage })));
 const BillingPage = lazy(() => import("./features/billing/BillingPage.jsx").then((m) => ({ default: m.BillingPage })));
 const CanteenPage = lazy(() => import("./features/canteen/CanteenPage.jsx").then((m) => ({ default: m.CanteenPage })));
+const EmergencyPage = lazy(() => import("./features/emergency/EmergencyPage.jsx").then((m) => ({ default: m.EmergencyPage })));
+const BloodBankPage = lazy(() => import("./features/bloodbank/BloodBankPage.jsx").then((m) => ({ default: m.BloodBankPage })));
+const StoresPage = lazy(() => import("./features/stores/StoresPayrollPage.jsx").then((m) => ({ default: m.StoresPage })));
+const MisReportsPage = lazy(() => import("./features/mis/MisReportsPage.jsx").then((m) => ({ default: m.MisReportsPage })));
 const FieldOpsPage = lazy(() => import("./features/fieldops/FieldOpsPage.jsx").then((m) => ({ default: m.FieldOpsPage })));
 const HospitalOpsPage = lazy(() => import("./features/hospitalops/HospitalOpsPage.jsx").then((m) => ({ default: m.HospitalOpsPage })));
 const VendorsPage = lazy(() => import("./features/vendors/VendorsPage.jsx").then((m) => ({ default: m.VendorsPage })));
@@ -27,9 +31,13 @@ const NAV_ITEMS = [
   { id: "opd", icon: "🎫" },
   { id: "doctor_emr", icon: "🩺" },
   { id: "ipd", icon: "🛏️" },
+  { id: "emergency", icon: "🚑" },
   { id: "ot_lis", icon: "🔬" },
+  { id: "blood_bank", icon: "🩸" },
   { id: "pharmacy", icon: "💊" },
+  { id: "stores", icon: "📦" },
   { id: "billing", icon: "💳" },
+  { id: "mis", icon: "📈" },
   { id: "canteen", icon: "🍲" },
   { id: "field_ops", icon: "🚨" },
   { id: "hospitalops", icon: "🛠️" },
@@ -47,25 +55,25 @@ const ROLE_NAV_ALLOWLIST = {
   SuperAdmin: NAV_ITEMS.map((n) => n.id),
   HospitalAdmin: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
   MedicalSuperintendent: NAV_ITEMS.filter((n) => n.id !== "superadmin").map((n) => n.id),
-  Doctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
-  AssistantDoctor: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
-  Anesthetist: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "documents"],
-  Nurse: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
-  NursingHead: ["overview", "opd", "doctor_emr", "ipd", "ot_lis", "pharmacy", "hospitalops", "specialties", "documents"],
+  Doctor: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
+  AssistantDoctor: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
+  Anesthetist: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "documents"],
+  Nurse: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
+  NursingHead: ["overview", "opd", "doctor_emr", "emergency", "ipd", "ot_lis", "blood_bank", "pharmacy", "hospitalops", "specialties", "documents"],
   Physiotherapist: ["overview", "opd", "ipd", "specialties", "hospitalops"],
   Dietitian: ["overview", "ipd", "canteen", "hospitalops"],
-  Reception: ["overview", "opd", "ipd", "billing", "hospitalops"],
-  Pharmacist: ["overview", "pharmacy", "hospitalops"],
-  StoreManager: ["overview", "pharmacy", "hospitalops"],
-  LabTech: ["overview", "ot_lis", "specialties", "documents", "hospitalops"],
+  Reception: ["overview", "opd", "emergency", "ipd", "billing", "hospitalops"],
+  Pharmacist: ["overview", "pharmacy", "stores", "hospitalops"],
+  StoreManager: ["overview", "pharmacy", "stores", "hospitalops"],
+  LabTech: ["overview", "ot_lis", "blood_bank", "specialties", "documents", "hospitalops"],
   Radiologist: ["overview", "ot_lis", "specialties", "documents", "hospitalops"],
-  Billing: ["overview", "billing", "ipd", "hospitalops"],
-  Cashier: ["overview", "billing", "ipd", "hospitalops"],
-  TPADesk: ["overview", "billing", "ipd", "hospitalops"],
-  Accountant: ["overview", "billing", "hospitalops"],
+  Billing: ["overview", "billing", "mis", "ipd", "hospitalops"],
+  Cashier: ["overview", "billing", "mis", "ipd", "hospitalops"],
+  TPADesk: ["overview", "billing", "mis", "ipd", "hospitalops"],
+  Accountant: ["overview", "billing", "mis", "hospitalops"],
   MRD: ["overview", "ipd", "compliance", "documents", "hospitalops"],
   BiomedicalEngineer: ["overview", "hospitalops"],
-  HR: ["overview", "vendors", "compliance", "users", "hospitalops"],
+  HR: ["overview", "vendors", "compliance", "mis", "users", "hospitalops"],
   ReferringGP: ["opd"],
   Security: ["field_ops", "hospitalops"],
   Housekeeping: ["field_ops", "hospitalops"],
@@ -196,10 +204,10 @@ export default function App() {
         soft(allow("ot_lis"), "/api/clinical/ot"),
         soft(allow("ot_lis"), "/api/clinical/icu"),
         soft(allow("ot_lis"), "/api/clinical/diagnostics"),
-        soft(allow("pharmacy"), "/api/pharmacy/batches"),
+        soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/batches"),
         soft(allow("pharmacy"), "/api/pharmacy/indents"),
-        soft(allow("pharmacy"), "/api/pharmacy/narcotics"),
-        soft(allow("pharmacy"), "/api/pharmacy/purchase-orders"),
+        soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/narcotics"),
+        soft(isAdmin || ["Pharmacist", "StoreManager"].includes(s.role), "/api/pharmacy/purchase-orders"),
         soft(allow("billing"), "/api/finance/invoices"),
         soft(allow("billing"), "/api/finance/ledger"),
         soft(allow("billing"), "/api/finance/doctor-payouts"),
@@ -236,7 +244,21 @@ export default function App() {
       setProviders(v(20, []));
       setTenants(v(21, []));
       setUsers(v(22, []));
-      setPage((cur) => (allowedTabs.includes(cur) ? cur : allowedTabs[0]));
+      setPage((cur) => {
+        const roleHome = {
+          Doctor: "doctor_emr", AssistantDoctor: "doctor_emr", Anesthetist: "doctor_emr",
+          Reception: "opd", Nurse: "ipd", NursingHead: "ipd",
+          Pharmacist: "pharmacy", StoreManager: "stores",
+          LabTech: "ot_lis", Radiologist: "ot_lis",
+          Billing: "billing", Cashier: "billing", TPADesk: "billing", Accountant: "billing",
+          CanteenStaff: "canteen", Dietitian: "canteen",
+          Security: "field_ops", Housekeeping: "field_ops", Phlebotomist: "field_ops", AmbulanceDriver: "field_ops",
+        };
+        if (cur === "overview" && roleHome[s.role] && allowedTabs.includes(roleHome[s.role])) {
+          return roleHome[s.role];
+        }
+        return allowedTabs.includes(cur) ? cur : allowedTabs[0];
+      });
     } catch {
       setSession(null);
     } finally {
@@ -447,9 +469,13 @@ export default function App() {
             {page === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((p) => p + 1)} notify={notify} />}
             {page === "doctor_emr" && <DoctorEmrPage opd={opd} onRefresh={loadAll} notify={notify} />}
             {page === "ipd" && <IpdPage wards={wards} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "emergency" && <EmergencyPage notify={notify} />}
             {page === "ot_lis" && <OtLisPage otList={otList} icuLogs={icuLogs} diagnostics={diagnostics} admissions={admissions} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "blood_bank" && <BloodBankPage notify={notify} />}
             {page === "pharmacy" && <PharmacyPage batches={batches} indents={indents} narcotics={narcotics} pos={pos} onRefresh={loadAll} notify={notify} />}
+            {page === "stores" && <StoresPage notify={notify} />}
             {page === "billing" && <BillingPage invoices={invoices} ledger={ledger} payouts={payouts} patients={patients} onRefresh={loadAll} notify={notify} />}
+            {page === "mis" && <MisReportsPage session={session} notify={notify} />}
             {page === "canteen" && <CanteenPage canteen={canteen} onRefresh={loadAll} notify={notify} />}
             {page === "field_ops" && <FieldOpsPage session={session} notify={notify} />}
             {page === "hospitalops" && <HospitalOpsPage session={session} notify={notify} />}

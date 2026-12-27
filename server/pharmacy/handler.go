@@ -34,6 +34,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("POST /api/pharmacy/purchase-orders", h.createPO)
 	mux.HandleFunc("POST /api/pharmacy/purchase-orders/{id}/status", h.updatePOStatus)
 	h.registerOrderRoutes(mux)
+	h.registerWave1ProRoutes(mux)
 }
 
 func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {

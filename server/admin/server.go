@@ -128,6 +128,7 @@ func Run() {
 	tenants.RegisterRoutes(mux, shared)
 	clinical.RegisterRoutes(mux, shared)
 	clinical.RegisterPhase2Routes(mux, shared)
+	clinical.RegisterWave1Routes(mux, shared)
 	pharmacy.RegisterRoutes(mux, shared)
 	finance.RegisterRoutes(mux, shared)
 	operations.RegisterRoutes(mux, shared)
