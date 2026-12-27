@@ -121,13 +121,13 @@ export function UsersPage({ users, session, onRefresh, notify }) {
       <div className="grid grid-3">
         <KPI label="Total Accounts" value={users.length} sub="Current hospital tenant" />
         <KPI label="Active Users" value={activeCount} sub={`${users.length - activeCount} inactive`} />
-        <KPI label="Roles Assigned" value={`${distinctRoles} / 30`} sub="Palash-aligned RBAC active" />
+        <KPI label="Staff Roles" value={`${distinctRoles} / 30`} sub="Hospital departments active" />
       </div>
 
       <div className="card">
         <div className="row mb-2" style={{ marginBottom: 12 }}>
           <button className={`btn ${tab === "users" ? "btn-primary" : ""}`} onClick={() => setTab("users")}>Staff Accounts ({users.length})</button>
-          <button className={`btn ${tab === "matrix" ? "btn-primary" : ""}`} onClick={() => { setTab("matrix"); if (!permLoaded) loadPerms(); }}>Role Permissions Matrix (30 Roles)</button>
+          <button className={`btn ${tab === "matrix" ? "btn-primary" : ""}`} onClick={() => { setTab("matrix"); if (!permLoaded) loadPerms(); }}>Access Rights by Role</button>
         </div>
 
         {tab === "matrix" && (

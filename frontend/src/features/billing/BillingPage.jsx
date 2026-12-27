@@ -120,10 +120,10 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
     <div className="card">
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
-          { id: "invoices", label: `Invoices & TPA (${invoices.length})` },
-          { id: "claims", label: `Split-Bill & MJPJAY (${invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).length})` },
-          { id: "ledger", label: `Immutable Ledger (${ledger.length})` },
-          { id: "payouts", label: `Doctor Payouts (${payouts.length})` },
+          { id: "invoices", label: `Bills & Insurance (${invoices.length})` },
+          { id: "claims", label: `Insurance Claims (${invoices.filter((i) => ["TPA", "MJPJAY", "Split"].includes(i.payer_type) || (i.claim_stage && i.claim_stage !== "None")).length})` },
+          { id: "ledger", label: `Accounts Book (${ledger.length})` },
+          { id: "payouts", label: `Doctor Share (${payouts.length})` },
         ]} />
         <div className="row">
           <CsvExportButton href="/api/finance/invoices/export.csv" label="Invoices CSV" />
@@ -255,7 +255,7 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
               </div>
             </>
           )}
-          <button className="btn btn-primary" type="submit">Post Invoice & Ledger Entry</button>
+          <button className="btn btn-primary" type="submit">Save Bill</button>
         </form>
       </Modal>
 
@@ -275,7 +275,7 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
             <Field label="Payer / MJPJAY Share (₹)"><input className="input" type="number" value={claimForm.payer_share_inr} onChange={(e) => setClaimForm({ ...claimForm, payer_share_inr: e.target.value })} /></Field>
           </div>
           <Field label="Query / Settlement Notes"><textarea className="input" rows={2} value={claimForm.claim_notes} onChange={(e) => setClaimForm({ ...claimForm, claim_notes: e.target.value })} /></Field>
-          <button className="btn btn-primary" type="submit">Save Claim Stage (Auto-posts Ledger on Settled)</button>
+          <button className="btn btn-primary" type="submit">Save Claim Status</button>
         </form>
       </Modal>
 

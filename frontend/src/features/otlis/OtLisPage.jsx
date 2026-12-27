@@ -111,17 +111,17 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
     <div className="card">
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
-          { id: "ot", label: `OT & CSSD (${otList.length})` },
-          { id: "icu", label: `ICU Ventilator Logs (${icuLogs.length})` },
-          { id: "diag", label: `LIS & RIS-PACS (${diagnostics.length})` },
+          { id: "ot", label: `Surgery Schedule (${otList.length})` },
+          { id: "icu", label: `ICU Monitoring (${icuLogs.length})` },
+          { id: "diag", label: `Lab & Scans (${diagnostics.length})` },
         ]} />
         <div className="row">
           {tab === "ot" && <button className="btn btn-primary" onClick={() => setOtOpen(true)}>+ Schedule OT</button>}
           {tab === "icu" && <button className="btn btn-primary" onClick={() => setIcuOpen(true)}>+ Record ICU Log</button>}
           {tab === "diag" && (
             <>
-              <button className="btn" onClick={() => setHl7Open(true)}>⚡ HL7 / ASTM Ingest</button>
-              <a className="btn" href="http://localhost:8042/ui/app/" target="_blank" rel="noreferrer">🩻 Orthanc DICOM</a>
+              <button className="btn" onClick={() => setHl7Open(true)}>Import Lab Results</button>
+              <a className="btn" href="http://localhost:8042/ui/app/" target="_blank" rel="noreferrer">View Scans</a>
               <button className="btn btn-primary" onClick={() => setDiagOpen(true)}>+ Order Lab / Scan</button>
             </>
           )}
@@ -221,7 +221,7 @@ export function OtLisPage({ otList, icuLogs, diagnostics, admissions, patients, 
         </div>
       </Modal>
 
-      <Modal open={hl7Open} title="HL7 v2 / ASTM Automated Analyzer Ingest" onClose={() => setHl7Open(false)}>
+      <Modal open={hl7Open} title="Import Results from Lab Machine" onClose={() => setHl7Open(false)}>
         <form onSubmit={ingestAnalyzer} className="grid" style={{ gap: 10 }}>
           <div className="grid grid-2" style={{ gap: 10 }}>
             <Field label="Protocol">

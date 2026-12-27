@@ -69,10 +69,10 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
     <div className="card">
       <div className="between">
         <Tabs active={tab} onChange={setTab} items={[
-          { id: "stock", label: `FIFO Stock (${batches.length})` },
-          { id: "indents", label: `Ward Indents (${indents.length})` },
-          { id: "narcotics", label: `Narcotics Register (${narcotics.length})` },
-          { id: "pos", label: `Purchase Orders (${pos.length})` },
+          { id: "stock", label: `Medicine Stock (${batches.length})` },
+          { id: "indents", label: `Ward Requests (${indents.length})` },
+          { id: "narcotics", label: `Controlled Drugs (${narcotics.length})` },
+          { id: "pos", label: `Supplier Orders (${pos.length})` },
         ]} />
         <div className="row">
           {tab === "stock" && (
@@ -88,8 +88,8 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
                 notify={notify}
               />
               <CsvExportButton href="/api/pharmacy/batches/export.csv" label="Export CSV" />
-              <button className="btn" onClick={() => setPosOpen(true)}>🧾 FIFO Dispense POS</button>
-              <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Batch</button>
+              <button className="btn" onClick={() => setPosOpen(true)}>Sell Medicine</button>
+              <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Stock</button>
             </>
           )}
           {tab === "narcotics" && <button className="btn btn-danger" onClick={() => setNarcOpen(true)}>+ Log Schedule X</button>}
@@ -156,7 +156,7 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
         </form>
       </Modal>
 
-      <Modal open={posOpen} title="FIFO Pharmacy Dispense POS" onClose={() => setPosOpen(false)}>
+      <Modal open={posOpen} title="Quick Medicine Sale (Oldest Expiry First)" onClose={() => setPosOpen(false)}>
         <form onSubmit={dispensePOS} className="grid" style={{ gap: 10 }}>
           <Field label="Drug Name (auto-picks oldest expiry batch)"><input className="input" required value={posForm.drug_name} onChange={(e) => setPosForm({ ...posForm, drug_name: e.target.value })} placeholder="Paracetamol" /></Field>
           <div className="grid grid-2" style={{ gap: 10 }}>
