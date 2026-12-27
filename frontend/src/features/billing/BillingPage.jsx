@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
+import { CsvExportButton } from "../../components/CsvTools.jsx";
 
 export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, notify }) {
   const [tab, setTab] = useState("invoices");
@@ -89,6 +90,7 @@ export function BillingPage({ invoices, ledger, payouts, patients, onRefresh, no
           { id: "payouts", label: `Doctor Payouts (${payouts.length})` },
         ]} />
         <div className="row">
+          <CsvExportButton href="/api/finance/invoices/export.csv" label="Invoices CSV" />
           <a className="btn" href="/api/finance/tally.xml">⬇ Tally XML</a>
           <a className="btn" href="/api/finance/zoho.csv">⬇ Zoho CSV</a>
           <a className="btn" href="/api/pdf/sample/gst-invoice" target="_blank" rel="noreferrer">📄 Sample PDF</a>

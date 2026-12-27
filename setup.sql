@@ -57,7 +57,16 @@ BEGIN
         (v_endo_tenant_id,  'hk.ewh',      'Sunita Shinde', 'hk@endoworldhospital.com', '9800000006', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Housekeeping', 'Housekeeping', '', TRUE, 'bootstrap'),
         (v_endo_tenant_id,  'canteen.ewh', 'Ramesh Patil', 'canteen@endoworldhospital.com', '9800000007', crypt('Vaidya@2026', gen_salt('bf', 10)), 'CanteenStaff', 'Dietary', '', TRUE, 'bootstrap'),
         (v_endo_tenant_id,  'phleb.ewh',   'Ajay Pawar', 'lab@endoworldhospital.com', '9800000008', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Phlebotomist', 'Pathology', '', TRUE, 'bootstrap'),
-        (v_endo_tenant_id,  'patient.demo','Rahul Joshi', 'rahul.demo@vaidyanidhi.local', '9876543210', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Patient', '', '', TRUE, 'bootstrap')
+        (v_endo_tenant_id,  'patient.demo','Rahul Joshi', 'rahul.demo@vaidyanidhi.local', '9876543210', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Patient', '', '', TRUE, 'bootstrap'),
+        -- Remaining 8 roles (all 17 roles now have demo logins)
+        (v_endo_tenant_id,  'nurse.ewh',   'Snehal More', 'nurse@endoworldhospital.com', '9800000009', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Nurse', 'ICU', 'BSc Nursing', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'pharma.ewh',  'Nitin Kale', 'pharmacy@endoworldhospital.com', '9800000010', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Pharmacist', 'Pharmacy', 'B.Pharm', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'lab.ewh',     'Kavita Bhosale', 'pathology@endoworldhospital.com', '9800000011', crypt('Vaidya@2026', gen_salt('bf', 10)), 'LabTech', 'Pathology', 'DMLT', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'radio.ewh',   'Dr. Sameer Joshi', 'radiology@endoworldhospital.com', '9800000012', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Radiologist', 'Radiology', 'MD Radiology', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'billing.ewh', 'Pooja Sawant', 'billing@endoworldhospital.com', '9800000013', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Billing', 'Accounts', '', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'hr.ewh',      'Vikram Raut', 'hr@endoworldhospital.com', '9800000014', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HR', 'Human Resources', '', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'gp.ewh',      'Dr. Anil Chavan', 'gp@vaidyanidhi.local', '9800000015', crypt('Vaidya@2026', gen_salt('bf', 10)), 'ReferringGP', 'Referral Network', 'MBBS', TRUE, 'bootstrap'),
+        (v_endo_tenant_id,  'family.demo', 'Anjali Joshi', 'anjali.demo@vaidyanidhi.local', '9876543211', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Family', '', '', TRUE, 'bootstrap')
     ON CONFLICT (tenant_id, username) DO NOTHING;
 
     -- Seed Wards & Beds for Endoworld demo

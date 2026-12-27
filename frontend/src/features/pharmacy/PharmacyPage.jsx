@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge, Tabs } from "../../components/ui.jsx";
+import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
 
 export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, notify }) {
   const [tab, setTab] = useState("stock");
@@ -42,7 +43,22 @@ export function PharmacyPage({ batches, indents, narcotics, pos, onRefresh, noti
           { id: "pos", label: `Purchase Orders (${pos.length})` },
         ]} />
         <div className="row">
-          {tab === "stock" && <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Batch</button>}
+          {tab === "stock" && (
+            <>
+              <CsvImportButton
+                label="Import Stock CSV"
+                title="Bulk Import Pharmacy Batches (CSV)"
+                endpoint="/api/pharmacy/batches/import"
+                templateHeaders="SKU,DrugName,BatchNumber,ExpiryDate,Quantity,MRPINR,ScheduleClass"
+                sampleRow="DRG-PARA650,Dolo 650mg,B-27A1,2027-12-31,500,32.50,OTC"
+                templateFilename="pharmacy-stock-template.csv"
+                onDone={onRefresh}
+                notify={notify}
+              />
+              <CsvExportButton href="/api/pharmacy/batches/export.csv" label="Export CSV" />
+              <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Batch</button>
+            </>
+          )}
           {tab === "narcotics" && <button className="btn btn-danger" onClick={() => setNarcOpen(true)}>+ Log Schedule X</button>}
         </div>
       </div>

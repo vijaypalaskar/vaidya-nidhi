@@ -27,6 +27,7 @@ type handler struct{ *platform.App }
 func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h := &handler{App: app}
 	mux.HandleFunc("GET /api/finance/invoices", h.listInvoices)
+	mux.HandleFunc("GET /api/finance/invoices/export.csv", h.exportInvoicesCSV)
 	mux.HandleFunc("POST /api/finance/invoices", h.createInvoice)
 	mux.HandleFunc("POST /api/finance/invoices/{id}/pay-manual", h.payManual)
 	mux.HandleFunc("GET /api/finance/ledger", h.listLedger)
@@ -426,4 +427,30 @@ func (h *handler) zohoCSV(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	cw.Flush()
+}
+
+func (h *handler) exportInvoicesCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT i.invoice_number, COALESCE(p.full_name,'Walk-in'), i.department, i.payer_type, i.tpa_name,
+			       i.total_paise, i.paid_paise, i.doctor_username, i.doctor_share_paise, i.status
+			FROM invoices i LEFT JOIN patients p ON p.id = i.patient_id
+			WHERE i.tenant_id = $1::uuid ORDER BY i.created_at DESC LIMIT 2000
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var invNo, pn, dept, payer, tpa, doc, st string
+			var tot, paid, ds int64
+			if rows.Scan(&invNo, &pn, &dept, &payer, &tpa, &tot, &paid, &doc, &ds, &st) == nil {
+				out = append(out, []string{invNo, pn, dept, payer, tpa, fmt.Sprintf("%.2f", float64(tot)/100.0), fmt.Sprintf("%.2f", float64(paid)/100.0), fmt.Sprintf("%.2f", float64(tot-paid)/100.0), doc, fmt.Sprintf("%.2f", float64(ds)/100.0), st})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "invoices.csv", []string{"InvoiceNo", "Patient", "Department", "Payer", "TPA", "TotalINR", "PaidINR", "BalanceINR", "Doctor", "DoctorShareINR", "Status"}, out)
 }

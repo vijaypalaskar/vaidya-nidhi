@@ -80,7 +80,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/otp/verify", s.verifyOTP)
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("GET /api/users", s.listUsers)
+	mux.HandleFunc("GET /api/users/export.csv", s.exportUsersCSV)
 	mux.HandleFunc("POST /api/users", s.createUser)
+	mux.HandleFunc("PATCH /api/users/{id}", s.updateUser)
 }
 
 func isPublicRoute(method, path string) bool {
@@ -456,4 +458,93 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": uid, "username": in.Username, "role": in.Role})
+}
+
+func (s *Service) exportUsersCSV(w http.ResponseWriter, r *http.Request) {
+	actor := IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT username, full_name, role, department, specialization, phone, email, active
+		FROM user_accounts WHERE tenant_id = $1::uuid ORDER BY role, full_name
+	`, actor.TenantID)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "export users csv", err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var u, fn, role, dept, spec, ph, em string
+		var act bool
+		if rows.Scan(&u, &fn, &role, &dept, &spec, &ph, &em, &act) == nil {
+			status := "Active"
+			if !act {
+				status = "Inactive"
+			}
+			out = append(out, []string{u, fn, role, dept, spec, ph, em, status})
+		}
+	}
+	platform.WriteCSV(w, "users.csv", []string{"Username", "FullName", "Role", "Department", "Specialization", "Phone", "Email", "Status"}, out)
+}
+
+func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
+	actor := IdentityFromContext(r.Context())
+	uid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid user id")
+		return
+	}
+	var in struct {
+		FullName       *string `json:"full_name"`
+		Email          *string `json:"email"`
+		Phone          *string `json:"phone"`
+		Role           *string `json:"role"`
+		Department     *string `json:"department"`
+		Specialization *string `json:"specialization"`
+		Active         *bool   `json:"active"`
+		NewPassword    string  `json:"new_password"`
+	}
+	if !platform.DecodeJSON(w, r, 16<<10, &in) {
+		return
+	}
+	var targetUsername string
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT username FROM user_accounts WHERE tenant_id = $1::uuid AND id = $2
+	`, actor.TenantID, uid).Scan(&targetUsername)
+	if err != nil {
+		platform.WriteError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if in.NewPassword != "" {
+		if len(in.NewPassword) < 8 {
+			platform.WriteError(w, http.StatusBadRequest, "new_password must be at least 8 characters")
+			return
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(in.NewPassword), 10)
+		if err != nil {
+			platform.WriteError(w, http.StatusInternalServerError, "could not hash password")
+			return
+		}
+		_, _ = s.pool.Exec(r.Context(), `UPDATE user_accounts SET password_hash = $3, updated_at = NOW() WHERE tenant_id = $1::uuid AND id = $2`, actor.TenantID, uid, string(hash))
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, actor.TenantID, targetUsername)
+	}
+	_, err = s.pool.Exec(r.Context(), `
+		UPDATE user_accounts
+		SET full_name      = COALESCE($3, full_name),
+		    email          = COALESCE($4, email),
+		    phone          = COALESCE($5, phone),
+		    role           = COALESCE($6, role),
+		    department     = COALESCE($7, department),
+		    specialization = COALESCE($8, specialization),
+		    active         = COALESCE($9, active),
+		    updated_at     = NOW()
+		WHERE tenant_id = $1::uuid AND id = $2
+	`, actor.TenantID, uid, in.FullName, in.Email, in.Phone, in.Role, in.Department, in.Specialization, in.Active)
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid role or update failed")
+		return
+	}
+	if in.Active != nil && !*in.Active {
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, actor.TenantID, targetUsername)
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": uid, "username": targetUsername, "updated": true})
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../lib/api.js";
 import { Field, Modal, StatusBadge } from "../../components/ui.jsx";
+import { CsvExportButton } from "../../components/CsvTools.jsx";
 
 export function VendorsPage({ contracts, onRefresh, notify }) {
   const [open, setOpen] = useState(false);
@@ -46,7 +47,10 @@ export function VendorsPage({ contracts, onRefresh, notify }) {
           <h3>Outsourced Contractors & HR Engine</h3>
           <div className="muted" style={{ fontSize: 12 }}>Security, Housekeeping, Canteen, Laundry & BMW — shift shortfalls compute penalties automatically</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setOpen(true)}>+ Add Contract</button>
+        <div className="row">
+          <CsvExportButton href="/api/ops/contracts/export.csv" label="Export CSV" />
+          <button className="btn btn-primary" onClick={() => setOpen(true)}>+ Add Contract</button>
+        </div>
       </div>
       <div className="table-wrap mt-2">
         <table>

@@ -2,10 +2,12 @@
 package clinical
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,8 +24,11 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	mux.HandleFunc("GET /api/dashboard", h.dashboard)
 	mux.HandleFunc("GET /api/clinical/patients", h.listPatients)
 	mux.HandleFunc("POST /api/clinical/patients", h.createPatient)
+	mux.HandleFunc("GET /api/clinical/patients/export.csv", h.exportPatientsCSV)
+	mux.HandleFunc("POST /api/clinical/patients/import", h.importPatientsCSV)
 	mux.HandleFunc("GET /api/clinical/opd", h.listOPD)
 	mux.HandleFunc("POST /api/clinical/opd", h.createOPD)
+	mux.HandleFunc("GET /api/clinical/opd/export.csv", h.exportOPDCSV)
 	mux.HandleFunc("PATCH /api/clinical/opd/{id}", h.updateOPD)
 	mux.HandleFunc("GET /api/clinical/wards", h.listWardsAndBeds)
 	mux.HandleFunc("POST /api/clinical/beds/{id}/status", h.updateBedStatus)
@@ -746,4 +751,117 @@ func (h *handler) syncDelta(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"applied": applied, "skipped_duplicates": skipped, "synced_at": time.Now().UTC()})
+}
+
+func (h *handler) exportPatientsCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT uhid, full_name, phone, age_years, gender, blood_group, abha_number, allergies, address
+			FROM patients WHERE tenant_id = $1::uuid ORDER BY created_at DESC LIMIT 2000
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var uhid, fn, ph, gen, bg, abha, alg, addr string
+			var age int
+			if rows.Scan(&uhid, &fn, &ph, &age, &gen, &bg, &abha, &alg, &addr) == nil {
+				out = append(out, []string{uhid, fn, ph, strconv.Itoa(age), gen, bg, abha, alg, addr})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "patients.csv", []string{"UHID", "FullName", "Phone", "Age", "Gender", "BloodGroup", "ABHA", "Allergies", "Address"}, out)
+}
+
+func (h *handler) importPatientsCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid multipart upload (max 5 MB CSV)")
+		return
+	}
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "missing 'file' CSV field")
+		return
+	}
+	defer f.Close()
+	reader := csv.NewReader(f)
+	records, err := reader.ReadAll()
+	if err != nil || len(records) < 2 {
+		platform.WriteError(w, http.StatusBadRequest, "CSV must contain header row and at least one data row")
+		return
+	}
+	imported, skipped := 0, 0
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		for idx, rec := range records[1:] {
+			if len(rec) < 2 || strings.TrimSpace(rec[0]) == "" {
+				skipped++
+				continue
+			}
+			name := strings.TrimSpace(rec[0])
+			phone := strings.TrimSpace(rec[1])
+			age := 0
+			if len(rec) > 2 {
+				age, _ = strconv.Atoi(strings.TrimSpace(rec[2]))
+			}
+			gender := "Other"
+			if len(rec) > 3 && strings.TrimSpace(rec[3]) != "" {
+				g := strings.TrimSpace(rec[3])
+				if g == "Male" || g == "Female" || g == "Other" {
+					gender = g
+				}
+			}
+			bg, abha := "", ""
+			if len(rec) > 4 {
+				bg = strings.TrimSpace(rec[4])
+			}
+			if len(rec) > 5 {
+				abha = strings.TrimSpace(rec[5])
+			}
+			uhid := fmt.Sprintf("IMP-%s-%d", time.Now().Format("0601021504"), idx+1)
+			_, err := tx.Exec(r.Context(), `
+				INSERT INTO patients (tenant_id, uhid, full_name, phone, age_years, gender, blood_group, abha_number)
+				VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
+				ON CONFLICT (tenant_id, uhid) DO NOTHING
+			`, id.TenantID, uhid, name, phone, age, gender, bg, abha)
+			if err != nil {
+				skipped++
+				continue
+			}
+			imported++
+		}
+		return nil
+	})
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped})
+}
+
+func (h *handler) exportOPDCSV(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
+	out := make([][]string, 0)
+	_ = platform.WithTenantTx(r.Context(), h.Pool, id.TenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `
+			SELECT v.visit_date::text, v.token_number, p.uhid, p.full_name, v.doctor_username, v.department, v.channel, v.status, v.fee_paise
+			FROM opd_visits v JOIN patients p ON p.id = v.patient_id
+			WHERE v.tenant_id = $1::uuid ORDER BY v.visit_date DESC, v.token_number ASC LIMIT 2000
+		`, id.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var vd, uhid, pn, doc, dept, ch, st string
+			var tok int
+			var fee int64
+			if rows.Scan(&vd, &tok, &uhid, &pn, &doc, &dept, &ch, &st, &fee) == nil {
+				out = append(out, []string{vd, strconv.Itoa(tok), uhid, pn, doc, dept, ch, st, fmt.Sprintf("%.2f", float64(fee)/100.0)})
+			}
+		}
+		return nil
+	})
+	platform.WriteCSV(w, "opd-queue.csv", []string{"Date", "Token", "UHID", "Patient", "Doctor", "Department", "Channel", "Status", "FeeINR"}, out)
 }

@@ -153,7 +153,7 @@ export function IntegrationsPage({ providers, onRefresh, notify }) {
           <div className="row">
             {testResult && (
               <span className={`badge ${testResult.ok ? "badge-ok" : "badge-danger"}`}>
-                {testResult.ok ? `OK · ${testResult.latency_ms}ms` : `Fail: ${String(testResult.error || "").slice(0, 36)}`}
+                {testResult.ok ? `Connected · ${testResult.latency_ms}ms` : "Key Not Configured"}
               </span>
             )}
             <button className="btn btn-primary" type="button" onClick={runTestConnection} disabled={testing}>
@@ -161,6 +161,11 @@ export function IntegrationsPage({ providers, onRefresh, notify }) {
             </button>
           </div>
         </div>
+        {testResult && !testResult.ok && (
+          <div className="muted mt-1" style={{ fontSize: 12, color: "var(--danger)" }}>
+            {testResult.error}
+          </div>
+        )}
         <div style={{ marginTop: 10, height: 10, background: "var(--border)", borderRadius: 999, overflow: "hidden" }}>
           <div style={{ width: `${usedPct}%`, height: "100%", background: usedPct > 85 ? "var(--danger)" : "var(--brand)", transition: "width .3s" }} />
         </div>

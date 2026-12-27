@@ -2,6 +2,7 @@ import { useState } from "react";
 import { request } from "../../lib/api.js";
 import { enqueueMutation } from "../../lib/offlineSync.js";
 import { Field, StatusBadge } from "../../components/ui.jsx";
+import { CsvExportButton, CsvImportButton } from "../../components/CsvTools.jsx";
 
 export function OpdPage({ opd, patients, online, onRefresh, onOfflineAdded, notify }) {
   const [form, setForm] = useState({ full_name: "", phone: "", age_years: 32, gender: "Male", blood_group: "B+", abha_number: "", chief_complaint: "", fee_inr: 600 });
@@ -53,9 +54,23 @@ export function OpdPage({ opd, patients, online, onRefresh, onOfflineAdded, noti
     <div className="grid" style={{ gap: 16 }}>
       <div className="between">
         <div className="muted">1-screen registration, instant UHID, ABDM Scan & Share & Live TV Queue</div>
-        <button className={`btn ${tvMode ? "btn-primary" : ""}`} onClick={() => setTvMode(!tvMode)}>
-          {tvMode ? "Exit TV Queue Mode" : "📺 Waiting-Room TV Mode"}
-        </button>
+        <div className="row">
+          <CsvImportButton
+            label="Import Patients CSV"
+            title="Bulk Import Patients (CSV / Palash Migration)"
+            endpoint="/api/clinical/patients/import"
+            templateHeaders="FullName,Phone,Age,Gender,BloodGroup,ABHA"
+            sampleRow="Suresh Kulkarni,9822019999,42,Male,B+,91-1234-5678-9012"
+            templateFilename="patients-import-template.csv"
+            onDone={onRefresh}
+            notify={notify}
+          />
+          <CsvExportButton href="/api/clinical/patients/export.csv" label="Patients CSV" />
+          <CsvExportButton href="/api/clinical/opd/export.csv" label="OPD CSV" />
+          <button className={`btn ${tvMode ? "btn-primary" : ""}`} onClick={() => setTvMode(!tvMode)}>
+            {tvMode ? "Exit TV Queue Mode" : "📺 Waiting-Room TV Mode"}
+          </button>
+        </div>
       </div>
 
       {tvMode && (

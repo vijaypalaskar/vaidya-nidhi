@@ -21,4 +21,7 @@ func TestCanAccessRBAC(t *testing.T) {
 	if !CanAccess("Security", "POST", "/api/mobile/field/sos") {
 		t.Fatal("Security must trigger Code Violet SOS")
 	}
+	if !CanAccess("Patient", "POST", "/api/mobile/devices") || !CanAccess("Doctor", "POST", "/api/mobile/devices") {
+		t.Fatal("Mobile roles must register FCM tokens")
+	}
 }
