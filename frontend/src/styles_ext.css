@@ -54,6 +54,16 @@
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); font-size: 13px; font-weight: 600;
   border-left: 4px solid #14b8a6; max-width: calc(100vw - 24px);
 }
+@keyframes firePulse {
+  0%, 100% { background-color: #b91c1c; }
+  50% { background-color: #dc2626; }
+}
+.fire-alarm-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 9px 18px; color: #fff; font-size: 13px;
+  background: #dc2626; animation: firePulse 1.4s ease-in-out infinite;
+  border-bottom: 1px solid #991b1b;
+}
 @media (max-width: 640px) {
   .toast-float { left: 12px; right: 12px; bottom: 14px; text-align: center; }
 }

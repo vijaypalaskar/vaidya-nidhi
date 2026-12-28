@@ -32,6 +32,8 @@ const CompliancePage = lazy(() => import("./features/compliance/CompliancePage.j
 const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage.jsx").then((m) => ({ default: m.DocumentsPage })));
 const IntegrationsPage = lazy(() => import("./features/settings/IntegrationsPage.jsx").then((m) => ({ default: m.IntegrationsPage })));
 const TenantSettingsPage = lazy(() => import("./features/settings/TenantSettingsPage.jsx").then((m) => ({ default: m.TenantSettingsPage })));
+const FireSafetyPage = lazy(() => import("./features/fire/FireSafetyPage.jsx").then((m) => ({ default: m.FireSafetyPage })));
+const OnboardingGuidePage = lazy(() => import("./features/onboarding/OnboardingGuidePage.jsx").then((m) => ({ default: m.OnboardingGuidePage })));
 const SpecialtiesPage = lazy(() => import("./features/specialties/SpecialtiesPage.jsx").then((m) => ({ default: m.SpecialtiesPage })));
 const SuperAdminPage = lazy(() => import("./features/superadmin/SuperAdminPage.jsx").then((m) => ({ default: m.SuperAdminPage })));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx").then((m) => ({ default: m.UsersPage })));
@@ -75,6 +77,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("vn_theme") || "light");
   const [online, setOnline] = useState(navigator.onLine);
   const [pendingSync, setPendingSync] = useState(0);
+  const [activeFireAlarms, setActiveFireAlarms] = useState([]);
   const [toast, setToast] = useState("");
 
   const [kpi, setKpi] = useState({});
@@ -147,10 +150,24 @@ export default function App() {
       try {
         const msg = JSON.parse(ev.data || "{}");
         if (msg.event) notify(`Live update: ${msg.event.replaceAll("_", " ")}`);
+        if (msg.event === "fire_alarm" || msg.event === "fire_alarm_updated") {
+          request("/api/ops/fire-safety/summary").then((r) => setActiveFireAlarms(r?.active_alarms || [])).catch(() => {});
+        }
       } catch {}
     });
     return () => es.close();
   }, [session?.username]);
+
+  useEffect(() => {
+    if (!session || ["Patient", "Family", "SuperAdmin"].includes(session.role)) {
+      setActiveFireAlarms([]);
+      return undefined;
+    }
+    const checkFire = () => request("/api/ops/fire-safety/summary").then((r) => setActiveFireAlarms(r?.active_alarms || [])).catch(() => {});
+    checkFire();
+    const tmr = setInterval(checkFire, 30000);
+    return () => clearInterval(tmr);
+  }, [session?.tenant_id, session?.role]);
 
   useEffect(() => {
     const onUp = () => {
@@ -428,6 +445,19 @@ export default function App() {
             </button>
           </div>
         )}
+        {activeFireAlarms.length > 0 && (
+          <div className="fire-alarm-banner">
+            <span>
+              🔥 <strong>CODE RED FIRE ALARM:</strong>{" "}
+              {activeFireAlarms.map((a) => `${a.alarm_code} · ${a.zone_name} (${a.floor_label}) [${a.severity}]`).join("  |  ")}
+            </span>
+            {roleItems.some((i) => i.id === "fire_safety") && (
+              <button type="button" className="btn" style={{ background: "#fff", color: "#991b1b", fontWeight: 700, padding: "3px 10px", fontSize: 11.5 }} onClick={() => navigate("fire_safety")}>
+                Open Fire Safety →
+              </button>
+            )}
+          </div>
+        )}
         <header className="topbar">
           <div className="topbar-left">
             <button className="btn mobile-menu-btn btn-icon" type="button" aria-label="Open navigation menu" onClick={() => setMenuOpen(true)}><Menu size={17} /></button>
@@ -507,6 +537,8 @@ export default function App() {
             {view === "users" && <UsersPage users={users} tenants={tenants} session={session} onRefresh={loadAll} onImpersonate={handleImpersonate} notify={notify} />}
             {view === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
             {view === "tenant_settings" && <TenantSettingsPage session={session} notify={notify} />}
+            {view === "fire_safety" && <FireSafetyPage session={session} onAlarmChanged={setActiveFireAlarms} notify={notify} />}
+            {view === "onboarding" && <OnboardingGuidePage session={session} onNavigate={navigate} notify={notify} />}
             {view === "plans" && <PlansUpgradePage session={session} onRefresh={loadAll} notify={notify} />}
             {view === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} onNavigate={navigate} notify={notify} />}
             {view === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} initialTab={p.tab || ""} onRefresh={loadAll} notify={notify} />}

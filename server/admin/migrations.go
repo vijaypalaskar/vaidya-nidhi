@@ -2035,6 +2035,189 @@ FROM tenants WHERE slug = 'medstore'
 ON CONFLICT (tenant_id) DO NOTHING;
 `,
 	},
+	{
+		version: 20,
+		name:    "v20_lease_onetime_demos_fire_onboarding",
+		sql: `
+-- 1. Support Lease / Rent alongside Subscription (SaaS) and OneTime (Perpetual + AMC)
+ALTER TABLE saas_subscriptions DROP CONSTRAINT IF EXISTS saas_subscriptions_license_type_check;
+ALTER TABLE saas_subscriptions ADD CONSTRAINT saas_subscriptions_license_type_check CHECK (license_type IN ('Subscription','OneTime','Lease'));
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_monthly_paise BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_deposit_paise BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_start_date DATE;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_end_date DATE;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_lockin_months INT NOT NULL DEFAULT 12;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS lease_note TEXT NOT NULL DEFAULT '';
+
+-- 2. Seed dedicated Demo Tenants & Accounts for One-Time (+ AMC) and Lease/Rent (Hospital + Medical/Pharmacy)
+INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, abdm_hip_id, receipt_prefix, plan, tenant_type, status)
+VALUES
+    ('siddharth', 'Siddharth Hospital (One-Time + AMC)', 'siddharth.local', 'Chhatrapati Sambhajinagar', '#0F766E', '#D97706', 'IN271000SIDD', 'SID', 'Enterprise', 'hospital', 'Active'),
+    ('caremed',   'CarePlus Medical (One-Time + AMC)',    'caremed.local',   'Chhatrapati Sambhajinagar', '#0369A1', '#0F766E', '',             'CPM', 'PharmacyPro', 'pharmacy_partner', 'Active'),
+    ('citylife',  'CityLife Hospital (Lease / Rent)',     'citylife.local',  'Chhatrapati Sambhajinagar', '#7C3AED', '#0F766E', 'IN271000CITY', 'CLH', 'Pro', 'hospital', 'Active'),
+    ('leasemed',  'Metro Pharmacy (Lease / Rent)',        'leasemed.local',  'Chhatrapati Sambhajinagar', '#B45309', '#0F766E', '',             'MTP', 'PharmacyLite', 'pharmacy_partner', 'Active')
+ON CONFLICT (slug) DO NOTHING;
+
+UPDATE tenants SET drug_license_no = 'MH-CSN-20B-4410' WHERE slug = 'medstore' AND COALESCE(drug_license_no,'') = '';
+UPDATE tenants SET drug_license_no = 'MH-CSN-20B-7721' WHERE slug = 'caremed'  AND COALESCE(drug_license_no,'') = '';
+UPDATE tenants SET drug_license_no = 'MH-CSN-20B-8834' WHERE slug = 'leasemed' AND COALESCE(drug_license_no,'') = '';
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, license_type, mrr_paise, one_time_fee_paise, amc_annual_paise, amc_valid_until, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'Enterprise', 'OneTime', 0, 35000000, 4500000, '2027-12-31'::date, 9999, 9999, 25000, '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true}'::jsonb
+FROM tenants WHERE slug = 'siddharth'
+ON CONFLICT (tenant_id) DO UPDATE SET license_type='OneTime', one_time_fee_paise=35000000, amc_annual_paise=4500000, amc_valid_until='2027-12-31'::date;
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, license_type, mrr_paise, one_time_fee_paise, amc_annual_paise, amc_valid_until, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'PharmacyPro', 'OneTime', 0, 7500000, 1200000, '2027-12-31'::date, 0, 25, 1000, '{"canteen":false,"blood_bank":false,"biometric":false,"whatsapp_bot":true,"kiosk":false}'::jsonb
+FROM tenants WHERE slug = 'caremed'
+ON CONFLICT (tenant_id) DO UPDATE SET license_type='OneTime', one_time_fee_paise=7500000, amc_annual_paise=1200000, amc_valid_until='2027-12-31'::date;
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, license_type, mrr_paise, lease_monthly_paise, lease_deposit_paise, lease_start_date, lease_end_date, lease_lockin_months, lease_note, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'Pro', 'Lease', 0, 1800000, 5000000, '2026-01-01'::date, '2028-12-31'::date, 12, 'Turnkey Hospital Software + Cloud Lease (36 mo)', 100, 120, 5000, '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true}'::jsonb
+FROM tenants WHERE slug = 'citylife'
+ON CONFLICT (tenant_id) DO UPDATE SET license_type='Lease', lease_monthly_paise=1800000, lease_deposit_paise=5000000, lease_start_date='2026-01-01'::date, lease_end_date='2028-12-31'::date, lease_lockin_months=12;
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, license_type, mrr_paise, lease_monthly_paise, lease_deposit_paise, lease_start_date, lease_end_date, lease_lockin_months, lease_note, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'PharmacyLite', 'Lease', 0, 350000, 1000000, '2026-01-01'::date, '2027-12-31'::date, 6, 'Monthly Pharmacy Rental incl. POS & GST Updates', 0, 8, 300, '{"canteen":false,"blood_bank":false,"biometric":false,"whatsapp_bot":true,"kiosk":false}'::jsonb
+FROM tenants WHERE slug = 'leasemed'
+ON CONFLICT (tenant_id) DO UPDATE SET license_type='Lease', lease_monthly_paise=350000, lease_deposit_paise=1000000, lease_start_date='2026-01-01'::date, lease_end_date='2027-12-31'::date, lease_lockin_months=6;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'siddharth.admin', 'Siddharth Hospital Admin (One-Time)', 'admin@siddharth.local', '9800000041', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'siddharth'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'caremed.admin', 'CarePlus Medical Admin (One-Time)', 'admin@caremed.local', '9800000042', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Pharmacist', 'Pharmacy', 'B.Pharm', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'caremed'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'citylife.admin', 'CityLife Hospital Admin (Lease)', 'admin@citylife.local', '9800000043', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'citylife'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'leasemed.admin', 'Metro Pharmacy Admin (Lease)', 'admin@leasemed.local', '9800000044', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Pharmacist', 'Pharmacy', 'D.Pharm', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'leasemed'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"SID","gst_percent":0,"opd_prefix":"OPD","default_consult_fee":600,"thermal_paper":"80mm","payroll_mode":"Separate","require_discharge_checklist":true}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'siddharth' ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"CPM","drug_license_no":"MH-CSN-20B-7721","gstin":"27AAECC7721F1Z2","gst_percent":12,"expiry_alert_days":90,"low_stock_alert_qty":10,"require_rx_schedule_h":true,"thermal_paper":"80mm","home_delivery":true}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'caremed' ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"CLH","gst_percent":0,"opd_prefix":"OPD","default_consult_fee":400,"thermal_paper":"80mm","payroll_mode":"Combined","require_discharge_checklist":true}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'citylife' ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"MTP","drug_license_no":"MH-CSN-20B-8834","gstin":"27AAECM8834F1Z9","gst_percent":12,"expiry_alert_days":60,"low_stock_alert_qty":15,"require_rx_schedule_h":true,"thermal_paper":"58mm","home_delivery":false}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'leasemed' ON CONFLICT (tenant_id) DO NOTHING;
+
+-- 3. Fire Safety Alarm (Code Red), Equipment & Mock Drill Tables
+CREATE TABLE IF NOT EXISTS fire_alarms (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    alarm_code TEXT NOT NULL,
+    zone_name TEXT NOT NULL,
+    floor_label TEXT NOT NULL DEFAULT 'Ground Floor',
+    severity TEXT NOT NULL DEFAULT 'Emergency' CHECK (severity IN ('Drill','Warning','Emergency')),
+    trigger_source TEXT NOT NULL DEFAULT 'ManualSOS' CHECK (trigger_source IN ('ManualSOS','SmokePanel','HeatDetector','MockDrill')),
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Acknowledged','Cleared')),
+    triggered_by TEXT NOT NULL DEFAULT '',
+    acknowledged_by TEXT NOT NULL DEFAULT '',
+    cleared_by TEXT NOT NULL DEFAULT '',
+    triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    acknowledged_at TIMESTAMPTZ,
+    cleared_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS fire_equipment (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    asset_tag TEXT NOT NULL,
+    equipment_type TEXT NOT NULL DEFAULT 'Extinguisher-ABC'
+        CHECK (equipment_type IN ('Extinguisher-ABC','Extinguisher-CO2','Extinguisher-Foam','Hydrant','SmokeDetector','SprinklerPanel','EmergencyExit','AlarmPanel')),
+    floor_zone TEXT NOT NULL,
+    last_inspected DATE,
+    next_due_date DATE,
+    status TEXT NOT NULL DEFAULT 'OK' CHECK (status IN ('OK','DueSoon','Expired','NeedsRefill')),
+    notes TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, asset_tag)
+);
+
+CREATE TABLE IF NOT EXISTS fire_drills (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    drill_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    zone_name TEXT NOT NULL,
+    participants_count INT NOT NULL DEFAULT 0,
+    evacuation_seconds INT NOT NULL DEFAULT 0,
+    coordinator TEXT NOT NULL DEFAULT '',
+    observations TEXT NOT NULL DEFAULT '',
+    passed BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. Onboarding Guide Step Overrides
+CREATE TABLE IF NOT EXISTS onboarding_step_overrides (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    step_key TEXT NOT NULL,
+    completed BOOLEAN NOT NULL DEFAULT TRUE,
+    completed_by TEXT NOT NULL DEFAULT '',
+    completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, step_key)
+);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    v20_tbls TEXT[] := ARRAY['fire_alarms','fire_equipment','fire_drills','onboarding_step_overrides'];
+BEGIN
+    FOREACH tbl IN ARRAY v20_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+
+-- Seed sample Fire Safety equipment & 1 mock drill for Endoworld Hospital + Medstore
+INSERT INTO fire_equipment (tenant_id, asset_tag, equipment_type, floor_zone, last_inspected, next_due_date, status, notes, updated_by)
+SELECT id, v.tag, v.etype, v.zone, CURRENT_DATE - 30, CURRENT_DATE + v.due_days, v.st, v.notes, 'bootstrap'
+FROM tenants t, (VALUES
+    ('FE-GF-01', 'Extinguisher-ABC', 'Ground Floor · OPD Lobby', 180, 'OK', '6kg Dry Powder, pressure gauge green'),
+    ('FE-1F-02', 'Extinguisher-CO2', '1st Floor · ICU Corridor', 12, 'DueSoon', '4.5kg CO2 electrical panel protection'),
+    ('FE-2F-03', 'Hydrant', '2nd Floor · OT Complex', 90, 'OK', 'Hose reel + landing valve pressure tested'),
+    ('FP-GF-01', 'AlarmPanel', 'Ground Floor · Security Desk', 60, 'OK', 'Main addressable MCP & zone panel'),
+    ('EE-1F-01', 'EmergencyExit', '1st Floor · East Staircase', 30, 'OK', 'Illuminated signage + crash bar clear')
+) AS v(tag, etype, zone, due_days, st, notes)
+WHERE t.slug = 'endoworld'
+ON CONFLICT (tenant_id, asset_tag) DO NOTHING;
+
+INSERT INTO fire_drills (tenant_id, drill_date, zone_name, participants_count, evacuation_seconds, coordinator, observations, passed, created_by)
+SELECT id, CURRENT_DATE - 45, 'OPD & 1st Floor Ward', 28, 195, 'Security Officer & Matron', 'Evacuation completed within 4 min NABH target; assembly point Gate B', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'endoworld'
+AND NOT EXISTS (SELECT 1 FROM fire_drills fd WHERE fd.tenant_id = tenants.id);
+
+INSERT INTO fire_equipment (tenant_id, asset_tag, equipment_type, floor_zone, last_inspected, next_due_date, status, notes, updated_by)
+SELECT id, 'MED-FE-01', 'Extinguisher-ABC', 'Main Counter & Cold Storage', CURRENT_DATE - 20, CURRENT_DATE + 160, 'OK', '6kg ABC near electrical meter', 'bootstrap'
+FROM tenants WHERE slug IN ('medstore', 'caremed', 'leasemed')
+ON CONFLICT (tenant_id, asset_tag) DO NOTHING;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

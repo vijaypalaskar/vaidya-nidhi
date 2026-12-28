@@ -175,10 +175,9 @@ func (h *handler) updatePlanCatalog(w http.ResponseWriter, r *http.Request) {
 func (h *handler) myPlanUsage(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
 	var planName string
-	var mrrPaise int64
-	var maxBeds, maxUsers, maxSpecs, aiQuota int
-	var renewalDate, status, licenseType, amcValid string
-	var oneTimePaise, amcPaise int64
+	var mrrPaise, oneTimePaise, amcPaise, leaseFeePaise, leaseDepPaise int64
+	var maxBeds, maxUsers, maxSpecs, aiQuota, leaseLockin int
+	var renewalDate, status, licenseType, amcValid, leaseStart, leaseEnd, leaseNote string
 	_ = h.Pool.QueryRow(r.Context(), `
 		SELECT COALESCE(s.plan_name, t.plan, 'Starter'),
 		       COALESCE(s.mrr_paise, 750000),
@@ -191,12 +190,18 @@ func (h *handler) myPlanUsage(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(s.license_type, 'Subscription'),
 		       COALESCE(s.one_time_fee_paise, 0),
 		       COALESCE(s.amc_annual_paise, 0),
-		       COALESCE(s.amc_valid_until::text, '')
+		       COALESCE(s.amc_valid_until::text, ''),
+		       COALESCE(s.lease_monthly_paise, 0),
+		       COALESCE(s.lease_deposit_paise, 0),
+		       COALESCE(s.lease_start_date::text, ''),
+		       COALESCE(s.lease_end_date::text, ''),
+		       COALESCE(s.lease_lockin_months, 12),
+		       COALESCE(s.lease_note, '')
 		FROM tenants t
 		LEFT JOIN saas_subscriptions s ON s.tenant_id = t.id
 		LEFT JOIN saas_plans p ON p.plan_key = COALESCE(s.plan_name, t.plan, 'Starter')
 		WHERE t.id = $1::uuid
-	`, id.TenantID).Scan(&planName, &mrrPaise, &maxBeds, &maxUsers, &maxSpecs, &aiQuota, &renewalDate, &status, &licenseType, &oneTimePaise, &amcPaise, &amcValid)
+	`, id.TenantID).Scan(&planName, &mrrPaise, &maxBeds, &maxUsers, &maxSpecs, &aiQuota, &renewalDate, &status, &licenseType, &oneTimePaise, &amcPaise, &amcValid, &leaseFeePaise, &leaseDepPaise, &leaseStart, &leaseEnd, &leaseLockin, &leaseNote)
 
 	var bedsUsed, usersUsed, specsEnabled, aiUsed int64
 	_ = h.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM beds WHERE tenant_id=$1::uuid`, id.TenantID).Scan(&bedsUsed)
@@ -230,23 +235,29 @@ func (h *handler) myPlanUsage(w http.ResponseWriter, r *http.Request) {
 	})
 
 	platform.WriteJSON(w, http.StatusOK, map[string]any{
-		"plan_name":        planName,
-		"mrr_inr":          float64(mrrPaise) / 100.0,
-		"max_beds":         maxBeds,
-		"beds_used":        bedsUsed,
-		"max_users":        maxUsers,
-		"users_used":       usersUsed,
-		"max_specialties":  maxSpecs,
-		"specialties_used": specsEnabled,
-		"ai_monthly_quota": aiQuota,
-		"ai_used_month":    aiUsed,
-		"renewal_date":     renewalDate,
-		"status":           status,
-		"license_type":     licenseType,
-		"one_time_fee_inr": float64(oneTimePaise) / 100.0,
-		"amc_annual_inr":   float64(amcPaise) / 100.0,
-		"amc_valid_until":  amcValid,
-		"payments":         payments,
+		"plan_name":           planName,
+		"mrr_inr":             float64(mrrPaise) / 100.0,
+		"max_beds":            maxBeds,
+		"beds_used":           bedsUsed,
+		"max_users":           maxUsers,
+		"users_used":          usersUsed,
+		"max_specialties":     maxSpecs,
+		"specialties_used":    specsEnabled,
+		"ai_monthly_quota":    aiQuota,
+		"ai_used_month":       aiUsed,
+		"renewal_date":        renewalDate,
+		"status":              status,
+		"license_type":        licenseType,
+		"one_time_fee_inr":    float64(oneTimePaise) / 100.0,
+		"amc_annual_inr":      float64(amcPaise) / 100.0,
+		"amc_valid_until":     amcValid,
+		"lease_monthly_inr":   float64(leaseFeePaise) / 100.0,
+		"lease_deposit_inr":   float64(leaseDepPaise) / 100.0,
+		"lease_start_date":    leaseStart,
+		"lease_end_date":      leaseEnd,
+		"lease_lockin_months": leaseLockin,
+		"lease_note":          leaseNote,
+		"payments":            payments,
 	})
 }
 

@@ -311,8 +311,8 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusForbidden, "SuperAdmin only")
 		return
 	}
-	var totalHospitals, totalPatients, totalUsers, oneTimeTenants int64
-	var totalMRRPaise, totalOneTimePaise, totalAMCPaise int64
+	var totalHospitals, totalPatients, totalUsers, oneTimeTenants, leaseTenants int64
+	var totalMRRPaise, totalOneTimePaise, totalAMCPaise, totalLeaseMRRPaise, totalDepositsPaise int64
 	subs := make([]map[string]any, 0)
 	rows, err := h.Pool.Query(r.Context(), `
 		SELECT t.id::text, t.slug, t.name, t.status, t.plan,
@@ -325,6 +325,12 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(s.one_time_fee_paise, 0),
 		       COALESCE(s.amc_annual_paise, 0),
 		       COALESCE(s.amc_valid_until::text, ''),
+		       COALESCE(s.lease_monthly_paise, 0),
+		       COALESCE(s.lease_deposit_paise, 0),
+		       COALESCE(s.lease_start_date::text, ''),
+		       COALESCE(s.lease_end_date::text, ''),
+		       COALESCE(s.lease_lockin_months, 12),
+		       COALESCE(s.lease_note, ''),
 		       (SELECT COUNT(*) FROM patients p WHERE p.tenant_id = t.id),
 		       (SELECT COUNT(*) FROM user_accounts u WHERE u.tenant_id = t.id)
 		FROM tenants t
@@ -335,19 +341,24 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var tid, slug, name, st, tplan, ttype, splan, ren, licType, amcValid string
-			var mrr, otFee, amcFee, pats, users int64
-			var maxB, maxU, aiQ int
+			var tid, slug, name, st, tplan, ttype, splan, ren, licType, amcValid, leaseStart, leaseEnd, leaseNote string
+			var mrr, otFee, amcFee, leaseFee, leaseDep, pats, users int64
+			var maxB, maxU, aiQ, leaseLockin int
 			var flags json.RawMessage
-			if rows.Scan(&tid, &slug, &name, &st, &tplan, &ttype, &splan, &mrr, &maxB, &maxU, &aiQ, &ren, &flags, &licType, &otFee, &amcFee, &amcValid, &pats, &users) == nil {
+			if rows.Scan(&tid, &slug, &name, &st, &tplan, &ttype, &splan, &mrr, &maxB, &maxU, &aiQ, &ren, &flags, &licType, &otFee, &amcFee, &amcValid, &leaseFee, &leaseDep, &leaseStart, &leaseEnd, &leaseLockin, &leaseNote, &pats, &users) == nil {
 				totalHospitals++
 				totalPatients += pats
 				totalUsers += users
-				if licType == "OneTime" {
+				switch licType {
+				case "OneTime":
 					oneTimeTenants++
 					totalOneTimePaise += otFee
 					totalAMCPaise += amcFee
-				} else {
+				case "Lease":
+					leaseTenants++
+					totalLeaseMRRPaise += leaseFee
+					totalDepositsPaise += leaseDep
+				default:
 					totalMRRPaise += mrr
 				}
 				subs = append(subs, map[string]any{
@@ -358,6 +369,12 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 					"one_time_fee_inr": float64(otFee) / 100.0,
 					"amc_annual_inr": float64(amcFee) / 100.0,
 					"amc_valid_until": amcValid,
+					"lease_monthly_inr": float64(leaseFee) / 100.0,
+					"lease_deposit_inr": float64(leaseDep) / 100.0,
+					"lease_start_date": leaseStart,
+					"lease_end_date": leaseEnd,
+					"lease_lockin_months": leaseLockin,
+					"lease_note": leaseNote,
 					"max_beds": maxB, "max_users": maxU, "ai_monthly_quota": aiQ,
 					"renewal_date": ren, "feature_flags": flags,
 					"patients": pats, "users": users,
@@ -366,14 +383,17 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{
-		"total_hospitals":   totalHospitals,
-		"total_patients":    totalPatients,
-		"total_users":       totalUsers,
-		"total_mrr_inr":     float64(totalMRRPaise) / 100.0,
-		"onetime_tenants":   oneTimeTenants,
-		"total_onetime_inr": float64(totalOneTimePaise) / 100.0,
-		"total_amc_inr":     float64(totalAMCPaise) / 100.0,
-		"subscriptions":     subs,
+		"total_hospitals":     totalHospitals,
+		"total_patients":      totalPatients,
+		"total_users":         totalUsers,
+		"total_mrr_inr":       float64(totalMRRPaise) / 100.0,
+		"onetime_tenants":     oneTimeTenants,
+		"total_onetime_inr":   float64(totalOneTimePaise) / 100.0,
+		"total_amc_inr":       float64(totalAMCPaise) / 100.0,
+		"lease_tenants":       leaseTenants,
+		"total_lease_mrr_inr": float64(totalLeaseMRRPaise) / 100.0,
+		"total_deposits_inr":  float64(totalDepositsPaise) / 100.0,
+		"subscriptions":       subs,
 	})
 }
 
@@ -385,16 +405,22 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	tid := r.PathValue("tenant_id")
 	var in struct {
-		PlanName       string          `json:"plan_name"`
-		LicenseType    string          `json:"license_type"`
-		MRRINR         float64         `json:"mrr_inr"`
-		OneTimeFeeINR  float64         `json:"one_time_fee_inr"`
-		AMCAnnualINR   float64         `json:"amc_annual_inr"`
-		AMCValidUntil  string          `json:"amc_valid_until"`
-		MaxBeds        int             `json:"max_beds"`
-		MaxUsers       int             `json:"max_users"`
-		AIMonthlyQuota int             `json:"ai_monthly_quota"`
-		FeatureFlags   json.RawMessage `json:"feature_flags"`
+		PlanName          string          `json:"plan_name"`
+		LicenseType       string          `json:"license_type"`
+		MRRINR            float64         `json:"mrr_inr"`
+		OneTimeFeeINR     float64         `json:"one_time_fee_inr"`
+		AMCAnnualINR      float64         `json:"amc_annual_inr"`
+		AMCValidUntil     string          `json:"amc_valid_until"`
+		LeaseMonthlyINR   float64         `json:"lease_monthly_inr"`
+		LeaseDepositINR   float64         `json:"lease_deposit_inr"`
+		LeaseStartDate    string          `json:"lease_start_date"`
+		LeaseEndDate      string          `json:"lease_end_date"`
+		LeaseLockinMonths int             `json:"lease_lockin_months"`
+		LeaseNote         string          `json:"lease_note"`
+		MaxBeds           int             `json:"max_beds"`
+		MaxUsers          int             `json:"max_users"`
+		AIMonthlyQuota    int             `json:"ai_monthly_quota"`
+		FeatureFlags      json.RawMessage `json:"feature_flags"`
 	}
 	if !platform.DecodeJSON(w, r, 16<<10, &in) {
 		return
@@ -402,19 +428,29 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 	if in.PlanName == "" {
 		in.PlanName = "Pro"
 	}
-	if in.LicenseType != "OneTime" {
+	if in.LicenseType != "OneTime" && in.LicenseType != "Lease" {
 		in.LicenseType = "Subscription"
 	}
-	var amcDate any
+	if in.LeaseLockinMonths <= 0 {
+		in.LeaseLockinMonths = 12
+	}
+	var amcDate, lStart, lEnd any
 	if strings.TrimSpace(in.AMCValidUntil) != "" {
 		amcDate = strings.TrimSpace(in.AMCValidUntil)
+	}
+	if strings.TrimSpace(in.LeaseStartDate) != "" {
+		lStart = strings.TrimSpace(in.LeaseStartDate)
+	}
+	if strings.TrimSpace(in.LeaseEndDate) != "" {
+		lEnd = strings.TrimSpace(in.LeaseEndDate)
 	}
 	_, err := h.Pool.Exec(r.Context(), `
 		INSERT INTO saas_subscriptions (
 			tenant_id, plan_name, license_type, mrr_paise, one_time_fee_paise, amc_annual_paise, amc_valid_until,
+			lease_monthly_paise, lease_deposit_paise, lease_start_date, lease_end_date, lease_lockin_months, lease_note,
 			max_beds, max_users, ai_monthly_quota, feature_flags, updated_at
 		)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::date, $8, $9, $10, COALESCE($11,'{}'::jsonb), NOW())
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::date, $8, $9, $10::date, $11::date, $12, $13, $14, $15, $16, COALESCE($17,'{}'::jsonb), NOW())
 		ON CONFLICT (tenant_id) DO UPDATE SET
 			plan_name=EXCLUDED.plan_name,
 			license_type=EXCLUDED.license_type,
@@ -422,6 +458,12 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 			one_time_fee_paise=EXCLUDED.one_time_fee_paise,
 			amc_annual_paise=EXCLUDED.amc_annual_paise,
 			amc_valid_until=EXCLUDED.amc_valid_until,
+			lease_monthly_paise=EXCLUDED.lease_monthly_paise,
+			lease_deposit_paise=EXCLUDED.lease_deposit_paise,
+			lease_start_date=EXCLUDED.lease_start_date,
+			lease_end_date=EXCLUDED.lease_end_date,
+			lease_lockin_months=EXCLUDED.lease_lockin_months,
+			lease_note=EXCLUDED.lease_note,
 			max_beds=EXCLUDED.max_beds, max_users=EXCLUDED.max_users,
 			ai_monthly_quota=EXCLUDED.ai_monthly_quota, feature_flags=EXCLUDED.feature_flags, updated_at=NOW()
 	`, tid, in.PlanName, in.LicenseType,
@@ -429,6 +471,9 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 		int64(math.Round(in.OneTimeFeeINR*100)),
 		int64(math.Round(in.AMCAnnualINR*100)),
 		amcDate,
+		int64(math.Round(in.LeaseMonthlyINR*100)),
+		int64(math.Round(in.LeaseDepositINR*100)),
+		lStart, lEnd, in.LeaseLockinMonths, strings.TrimSpace(in.LeaseNote),
 		in.MaxBeds, in.MaxUsers, in.AIMonthlyQuota, in.FeatureFlags)
 	if err != nil {
 		platform.DatabaseError(h.Logger, w, "update subscription", err)
