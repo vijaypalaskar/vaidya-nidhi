@@ -424,7 +424,27 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	platform.WriteJSON(w, http.StatusOK, id)
+	var planName, licenseType string
+	_ = s.pool.QueryRow(r.Context(), `
+		SELECT COALESCE(s.plan_name, t.plan, 'Starter'), COALESCE(s.license_type, 'Subscription')
+		FROM tenants t LEFT JOIN saas_subscriptions s ON s.tenant_id = t.id
+		WHERE t.id = $1::uuid
+	`, id.TenantID).Scan(&planName, &licenseType)
+	platform.WriteJSON(w, http.StatusOK, map[string]any{
+		"tenant_id":         id.TenantID,
+		"tenant_slug":       id.TenantSlug,
+		"tenant_name":       id.TenantName,
+		"username":          id.Username,
+		"full_name":         id.FullName,
+		"role":              id.Role,
+		"sub_role":          id.SubRole,
+		"department":        id.Department,
+		"phone":             id.Phone,
+		"impersonated_by":   id.ImpersonatedBy,
+		"impersonated_role": id.ImpersonatedRole,
+		"plan_name":         planName,
+		"license_type":      licenseType,
+	})
 }
 
 func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
