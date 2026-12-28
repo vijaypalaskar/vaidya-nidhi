@@ -486,10 +486,18 @@ func (h *handler) getOnboardingGuide(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func canManageOnboarding(role string) bool {
+	switch role {
+	case "SuperAdmin", "HospitalAdmin", "MedicalSuperintendent", "Pharmacist", "StoreManager", "LabTech", "HR":
+		return true
+	}
+	return false
+}
+
 func (h *handler) setOnboardingStep(w http.ResponseWriter, r *http.Request) {
 	id := auth.IdentityFromContext(r.Context())
-	if !canManageFireSafety(id.Role) && id.Role != "HR" {
-		platform.WriteError(w, http.StatusForbidden, "not authorized")
+	if !canManageOnboarding(id.Role) {
+		platform.WriteError(w, http.StatusForbidden, "not authorized to update onboarding checklist")
 		return
 	}
 	key := strings.TrimSpace(r.PathValue("step_key"))

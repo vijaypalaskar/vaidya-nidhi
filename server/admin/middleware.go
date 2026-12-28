@@ -159,6 +159,9 @@ func (rl *rateLimiter) middleware(next http.Handler) http.Handler {
 		if authz := strings.TrimSpace(r.Header.Get("Authorization")); len(authz) > 16 {
 			// Per-token bucket prevents shared hospital Wi-Fi NAT from throttling front-desk staff.
 			key = "tok:" + authz[len(authz)-12:]
+		} else if ck, err := r.Cookie("vn_session"); err == nil && len(ck.Value) > 16 {
+			// Per-session cookie bucket protects web browsers sharing a single hospital NAT IP.
+			key = "sess:" + ck.Value[len(ck.Value)-12:]
 		}
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/auth/") {
 			key = "auth:" + clientIP(r)
