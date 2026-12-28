@@ -4,6 +4,7 @@ import 'core/api_client.dart';
 import 'core/app_theme.dart';
 import 'core/change_password_dialog.dart';
 import 'core/fcm_service.dart';
+import 'core/fire_safety_sheet.dart';
 import 'core/my_space_tab.dart';
 import 'core/offline_queue.dart';
 import 'core/shared_login.dart';
@@ -40,6 +41,10 @@ class _FieldOpsAppState extends State<FieldOpsApp> {
                 subtitle: 'Role-Adaptive Mobile Workspace for On-Floor Staff',
                 defaultUsername: 'guard.ewh',
                 demoUsers: const ['guard.ewh', 'hk.ewh', 'canteen.ewh', 'phleb.ewh'],
+                demoAccounts: const [
+                  {'label': 'One-Time Medical', 'slug': 'caremed', 'user': 'caremed.admin'},
+                  {'label': 'Lease Pharmacy', 'slug': 'leasemed', 'user': 'leasemed.admin'},
+                ],
                 api: _api,
                 onSignedIn: (s) => setState(() => _session = s),
               )
@@ -68,6 +73,7 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
   final _queue = OfflineOpsQueue();
   List<dynamic> _events = [];
   List<dynamic> _porters = [];
+  List<dynamic> _fireAlarms = [];
 
   @override
   void initState() {
@@ -86,6 +92,10 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
     try {
       final porters = await widget.api.get('/api/ops/porters', token: widget.session.token);
       if (mounted && porters is List) setState(() => _porters = porters);
+    } catch (_) {}
+    try {
+      final fs = await widget.api.get('/api/ops/fire-safety/summary', token: widget.session.token);
+      if (fs is Map && mounted) setState(() => _fireAlarms = (fs['active_alarms'] as List<dynamic>?) ?? []);
     } catch (_) {}
   }
 
@@ -294,6 +304,16 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
               ),
             ),
             ...roleActions,
+            _actionTile(
+              'Fire Safety Alarm (Code Red)',
+              Icons.local_fire_department,
+              () => showFireSafetySheet(
+                context,
+                api: widget.api,
+                session: widget.session,
+                onAlarmsChanged: (a) => setState(() => _fireAlarms = a),
+              ),
+            ),
             const SizedBox(height: 16),
             const Text('Recent Field Events', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 6),
@@ -345,6 +365,19 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
         title: Text('$role Ops', overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: 'Fire Safety Alarm (Code Red)',
+            onPressed: () => showFireSafetySheet(
+              context,
+              api: widget.api,
+              session: widget.session,
+              onAlarmsChanged: (a) => setState(() => _fireAlarms = a),
+            ),
+            icon: Icon(
+              Icons.local_fire_department,
+              color: _fireAlarms.isNotEmpty ? AppTheme.danger : null,
+            ),
+          ),
+          IconButton(
             tooltip: 'Change password',
             onPressed: () => showChangePasswordDialog(context, api: widget.api, token: widget.session.token),
             icon: const Icon(Icons.key_outlined),
@@ -355,7 +388,22 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
           IconButton(onPressed: widget.onSignOut, tooltip: 'Sign out', icon: const Icon(Icons.logout)),
         ],
       ),
-      body: SafeArea(child: pages[_tab]),
+      body: SafeArea(
+        child: Column(
+          children: [
+            FireSafetyBanner(
+              activeAlarms: _fireAlarms,
+              onTap: () => showFireSafetySheet(
+                context,
+                api: widget.api,
+                session: widget.session,
+                onAlarmsChanged: (a) => setState(() => _fireAlarms = a),
+              ),
+            ),
+            Expanded(child: pages[_tab]),
+          ],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),

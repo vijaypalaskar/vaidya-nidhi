@@ -11,6 +11,7 @@ class SharedLoginScreen extends StatefulWidget {
     required this.api,
     required this.onSignedIn,
     this.demoUsers = const [],
+    this.demoAccounts = const [],
   });
 
   final String appTitle;
@@ -19,6 +20,7 @@ class SharedLoginScreen extends StatefulWidget {
   final ApiClient api;
   final ValueChanged<Session> onSignedIn;
   final List<String> demoUsers;
+  final List<Map<String, String>> demoAccounts;
 
   @override
   State<SharedLoginScreen> createState() => _SharedLoginScreenState();
@@ -177,7 +179,7 @@ class _SharedLoginScreenState extends State<SharedLoginScreen> {
                               )
                             : const Text('Sign In'),
                       ),
-                      if (widget.demoUsers.isNotEmpty) ...[
+                      if (widget.demoUsers.isNotEmpty || widget.demoAccounts.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(
                           'Quick switch demo account',
@@ -195,6 +197,14 @@ class _SharedLoginScreenState extends State<SharedLoginScreen> {
                               ActionChip(
                                 label: Text(u, style: const TextStyle(fontSize: 11.5)),
                                 onPressed: () => setState(() => _user.text = u),
+                              ),
+                            for (final acc in widget.demoAccounts)
+                              ActionChip(
+                                label: Text(acc['label'] ?? acc['user'] ?? '', style: const TextStyle(fontSize: 11)),
+                                onPressed: () => setState(() {
+                                  _slug.text = acc['slug'] ?? 'endoworld';
+                                  _user.text = acc['user'] ?? widget.defaultUsername;
+                                }),
                               ),
                           ],
                         ),

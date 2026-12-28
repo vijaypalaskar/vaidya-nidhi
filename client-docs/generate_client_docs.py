@@ -51,6 +51,8 @@ LOGO_DARK = ASSETS / "stratedge_logo.png"
 SHOT_DASHBOARD = ASSETS / "ui_dashboard_charts.png"
 SHOT_OPSPLUS = ASSETS / "ui_opsplus_desktop.png"
 SHOT_SAAS = ASSETS / "ui_v15_desktop.png"
+SHOT_SETTINGS = ASSETS / "ui_settings_v19.png"
+SHOT_ONBOARDING = ASSETS / "ui_onboarding_v20.png"
 
 PROVIDER = {
     "name": "StratEdge Algo",
@@ -88,6 +90,12 @@ COMMERCIALS = {
     "amc_annual": 48000,
     "saas_starter_mo": 7500,
     "saas_pro_mo": 14500,
+    "pharmacy_lite_mo": 2999,
+    "pharmacy_pro_mo": 4999,
+    "lease_hospital_mo": 18000,
+    "lease_hospital_dep": 50000,
+    "lease_pharmacy_mo": 3500,
+    "lease_pharmacy_dep": 10000,
     "hosting_summary": "Monthly Cost: ~₹2,000–₹3,500/mo, Mumbai data residency, daily backups",
 }
 
@@ -568,10 +576,10 @@ def build_quotation_pdf(pdf_path: Path):
     story.append(Spacer(1, 1.8 * mm))
     for ln in [
         f"<b>1. Validity:</b> Valid for {META['valid_days']} from {META['date']} (up to {META['valid_until']}).",
-        f"<b>2. Taxes &amp; Charges:</b> All quoted amounts ({inr(COMMERCIALS['final_price'])} dedicated, {inr(COMMERCIALS['amc_annual'])}/yr AMC, SaaS options, third-party estimates) are <b>EXCLUSIVE of GST and applicable charges</b>.",
-        "<b>3. Data Ownership &amp; Privacy:</b> All patient, clinical, billing, HR, payroll &amp; document records belong solely to the Hospital.",
-        "<b>4. Flexible SaaS Option:</b> Monthly subscription available — Starter ₹7,500/mo or Multi-Specialty Pro ₹14,500/mo (hosting &amp; daily backups included).",
-        "<b>5. Acceptance:</b> Signed acceptance / Purchase Order + Milestone 1 (40%) initiates production deployment.",
+        f"<b>2. Taxes &amp; Charges:</b> All quoted amounts ({inr(COMMERCIALS['final_price'])} One-Time + {inr(COMMERCIALS['amc_annual'])}/yr AMC, SaaS, Lease/Rent, and third-party estimates) are <b>EXCLUSIVE of GST and applicable charges</b>.",
+        "<b>3. Data Ownership &amp; Privacy:</b> All patient, clinical, billing, HR, payroll, fire safety &amp; document records belong solely to the Hospital / Store.",
+        "<b>4. Three Flexible Licensing Models:</b> <b>One-Time + Annual AMC</b> (CapEx purchase), <b>SaaS Subscription</b> (Hospital ₹7,500–₹14,500/mo · Pharmacy ₹2,999–₹4,999/mo), or <b>Lease / Rent</b> (Hospital ₹18,000/mo + ₹50,000 dep · Pharmacy ₹3,500/mo + ₹10,000 dep).",
+        "<b>5. Acceptance &amp; Onboarding:</b> Signed PO + Milestone 1 (40%) activates the interactive <b>Go-Live Onboarding Guide</b>, Fire Safety Alarm (Code Red) setup &amp; staff training.",
     ]:
         story.append(Paragraph(ln, s_body))
         story.append(Spacer(1, 1.5 * mm))
@@ -646,16 +654,16 @@ def build_quotation_pdf(pdf_path: Path):
     story.append(Spacer(1, 6 * mm))
     story.append(section_bar("B", "Appendix B — Live Demo Access Guide (Pre-Seeded Roles)"))
     story.append(Spacer(1, 1.8 * mm))
-    story.append(Paragraph("Demo Hospital Code: <b>endoworld</b> (30 department-wise logins pre-seeded across 11 departments — use the quick demo tabs on the login screen during walkthroughs).", s_body))
+    story.append(Paragraph("Pre-seeded across <b>8 demo tenants</b> &amp; <b>36+ logins</b> (password: <b>Vaidya@2026</b>) — use the <b>Plans &amp; Licensing</b> and department tabs on the login screen during client walkthroughs.", s_body))
     story.append(Spacer(1, 2 * mm))
     demo_rows = [
-        [Paragraph("DEPARTMENT", s_th), Paragraph("DEMO ACCOUNTS", s_th), Paragraph("KEY SCREENS TO DEMONSTRATE", s_th)],
-        [Paragraph("Leadership &amp; SaaS", s_cell_b), Paragraph("endo.admin · medsup.ewh · super.admin", s_cell), Paragraph("Executive Dashboard, Command Center Plus, NABH Dossier PDF, SaaS Plans", s_cell)],
-        [Paragraph("Doctors &amp; OT", s_cell_b), Paragraph("dr.deshmukh · rmo.ewh · anesth.ewh", s_cell), Paragraph("3-Col EMR, MR/HI/EN Voice Notes, 18 Specialty Packs, Patient 360°", s_cell)],
-        [Paragraph("Nursing &amp; Diagnostics", s_cell_b), Paragraph("matron.ewh · nurse.ewh · lab.ewh · radio.ewh", s_cell), Paragraph("Bed Map, Discharge Checklist, Vitals/MAR, LIS Barcode &amp; DICOM Viewer", s_cell)],
-        [Paragraph("Pharmacy &amp; Canteen", s_cell_b), Paragraph("pharma.ewh · store.ewh · canteen.ewh · diet.ewh", s_cell), Paragraph("FIFO POS, Rx Orders, Short-Book, Diet Sheets, Wastage &amp; Kitchen P&amp;L", s_cell)],
-        [Paragraph("Front, Billing &amp; HR", s_cell_b), Paragraph("frontdesk.ewh · billing.ewh · tpa.ewh · hr.ewh", s_cell), Paragraph("OPD Queue, Lobby Kiosk, TPA/MJPJAY, Biometric Payroll &amp; Excel Exports", s_cell)],
-        [Paragraph("Mobile Field &amp; Patient", s_cell_b), Paragraph("guard.ewh · hk.ewh · phleb.ewh · patient.demo", s_cell), Paragraph("Health Locker, OPD Booking, Field Ops Live QR Scanner, SOS &amp; My Space", s_cell)],
+        [Paragraph("TENANT / LICENSING MODEL", s_th), Paragraph("DEMO ACCOUNTS", s_th), Paragraph("KEY SCREENS TO DEMONSTRATE", s_th)],
+        [Paragraph("SaaS Plans (Hospital &amp; Pharmacy)", s_cell_b), Paragraph("endoworld/endo.admin · apexcare/apex.admin · khandagle/khandagle.admin · medstore/medstore.admin", s_cell), Paragraph("Enterprise/Pro/Starter caps, Specialty Pack Request (Free/Paid), Pharmacy Lite/Pro &amp; Upgrade Checkout", s_cell)],
+        [Paragraph("One-Time + AMC (Hospital &amp; Med.)", s_cell_b), Paragraph("siddharth/siddharth.admin · caremed/caremed.admin", s_cell), Paragraph("Perpetual License Card, Annual AMC Validity, Adaptive Hospital/Store Settings &amp; Onboarding Guide", s_cell)],
+        [Paragraph("Lease / Rent (Hospital &amp; Pharmacy)", s_cell_b), Paragraph("citylife/citylife.admin · leasemed/leasemed.admin", s_cell), Paragraph("Monthly Lease/Rent Card, Deposit &amp; Lock-in Terms, 3-Model Comparison Table", s_cell)],
+        [Paragraph("Pure SaaS Platform Control", s_cell_b), Paragraph("platform/super.admin", s_cell), Paragraph("SaaS-only sidebar, 4 KPIs (SaaS MRR / One-Time / Lease), 1-Click Login As &amp; Broadcasts", s_cell)],
+        [Paragraph("Clinical, Ops &amp; Safety (Endoworld)", s_cell_b), Paragraph("dr.deshmukh · nurse.ewh · lab.ewh · pharma.ewh · hr.ewh · guard.ewh", s_cell), Paragraph("3-Col EMR, Code Red Fire Safety Alarm &amp; Drills, Biometric Payroll, FIFO POS &amp; Excel Exports", s_cell)],
+        [Paragraph("Mobile Apps (3 Flavors)", s_cell_b), Paragraph("patient.demo · dr.deshmukh · guard.ewh / phleb.ewh", s_cell), Paragraph("Health Locker, Patient 360°, Live QR Scanner, Code Red Fire Alarm Sheet &amp; My Space", s_cell)],
     ]
     demo_tbl = Table(demo_rows, colWidths=[37 * mm, 55 * mm, page_w - 92 * mm])
     demo_tbl.setStyle(TableStyle([
@@ -819,8 +827,8 @@ def build_quotation_docx(docx_path: Path):
     p_host.paragraph_format.space_before = DPt(8)
     p_host.add_run("Cloud Hosting (Dedicated Plan): ").bold = True
     p_host.add_run(f"{COMMERCIALS['hosting_summary']} (billed directly at actuals, zero vendor markup). ").font.size = DPt(8.8)
-    p_host.add_run(f"SaaS Alternative: Starter {inr(COMMERCIALS['saas_starter_mo'])}/mo · Pro {inr(COMMERCIALS['saas_pro_mo'])}/mo (hosting included). ").font.size = DPt(8.8)
-    p_host.add_run(f"Optional AMC (Year 2+): {inr(COMMERCIALS['amc_annual'])}/yr excl. GST.").font.size = DPt(8.8)
+    p_host.add_run(f"3 Flexible Licensing Models: One-Time + AMC ({inr(COMMERCIALS['amc_annual'])}/yr Year 2+)  |  SaaS Subscription (Hospital {inr(COMMERCIALS['saas_starter_mo'])}–{inr(COMMERCIALS['saas_pro_mo'])}/mo · Pharmacy {inr(COMMERCIALS['pharmacy_lite_mo'])}–{inr(COMMERCIALS['pharmacy_pro_mo'])}/mo)  |  Lease / Rent (Hospital {inr(COMMERCIALS['lease_hospital_mo'])}/mo + {inr(COMMERCIALS['lease_hospital_dep'])} dep · Pharmacy {inr(COMMERCIALS['lease_pharmacy_mo'])}/mo + {inr(COMMERCIALS['lease_pharmacy_dep'])} dep). ").font.size = DPt(8.6)
+    p_host.add_run("Includes Code Red Fire Safety Alarm & Mock Drills, Interactive Onboarding Guide, Adaptive Hospital/Pharmacy Settings, and 8 Pre-Seeded Demo Tenants (36+ Logins).").font.size = DPt(8.6)
 
     p_sig = doc.add_paragraph()
     p_sig.paragraph_format.space_before = DPt(18)
@@ -870,7 +878,7 @@ def add_text(slide, x, y, w, h, text, size=12, color=HEX_INK, bold=False, align=
     return tb
 
 
-def slide_chrome(slide, eyebrow: str, title: str, subtitle: str, page_num: int, total: int = 16):
+def slide_chrome(slide, eyebrow: str, title: str, subtitle: str, page_num: int, total: int = 17):
     add_rect(slide, 0, 0, 13.333, 7.5, HEX_BG)
     add_rect(slide, 0, 0, 9.2, 0.08, HEX_SLATE)
     add_rect(slide, 9.2, 0, 4.133, 0.08, HEX_TEAL)
@@ -978,9 +986,23 @@ def build_proposal_pptx(pptx_path: Path):
         add_rect(s3, xx + 0.16, 6.08, 1.45, 0.30, HEX_TEAL_SOFT, radius=True)
         add_text(s3, xx + 0.16, 6.10, 1.45, 0.26, "LIVE & VERIFIED", size=8.2, color=HEX_TEAL, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
+    # ---- SLIDE 3B: NEW V20 ONBOARDING, SETTINGS & FIRE SAFETY ----
+    s3b = prs.slides.add_slide(blank)
+    slide_chrome(s3b, "02B · READY TO LAUNCH", "Onboarding Guide, Adaptive Settings & Fire Safety (Code Red)", "Guided go-live checklist, Hospital/Pharmacy/Lab settings, and NABH Code Red fire alarm across web & mobile.", 4)
+    for i, (img_p, cap, sub) in enumerate([
+        (SHOT_ONBOARDING, "Interactive Go-Live Onboarding Guide", "Auto-detects live completion across Hospital (9 steps) & Pharmacy (7 steps), with jump links & manual overrides."),
+        (SHOT_SETTINGS, "Adaptive Hospital & Pharmacy Settings", "Automatically adapts for Hospital Mode, Medical/Pharmacy Store (DL 20B/21B, GST, expiry), and Lab Partner."),
+    ]):
+        xx = 0.55 + i * 6.22
+        add_rect(s3b, xx, 1.78, 6.0, 4.92, "#FFFFFF", HEX_BORDER_LIGHT, radius=True)
+        if img_p.exists():
+            s3b.shapes.add_picture(str(img_p), Inches(xx + 0.16), Inches(1.94), width=Inches(5.68))
+        add_text(s3b, xx + 0.20, 5.56, 5.60, 0.34, cap, size=13, color=HEX_SLATE, bold=True)
+        add_text(s3b, xx + 0.20, 5.90, 5.60, 0.65, sub, size=10.2, color=HEX_MUTED, line_spacing=1.28)
+
     # ---- SLIDE 4: ROLES & DEPARTMENTS ----
     s4 = prs.slides.add_slide(blank)
-    slide_chrome(s4, "03 · PEOPLE & ACCESS", "11 Departments & 30+ Tailored Workspaces", "Every staff member signs into a focused application — not an overwhelming generic ERP.", 4)
+    slide_chrome(s4, "03 · PEOPLE & ACCESS", "11 Departments & 30+ Tailored Workspaces", "Every staff member signs into a focused application — not an overwhelming generic ERP.", 5)
     depts = [
         ("Leadership", "Hospital Admin, Med. Superintendent, Super Admin (5 SaaS sub-roles)"),
         ("Doctors & OT", "Senior Consultant, RMO / Asst Doc, Anesthetist, Physiotherapist"),
@@ -1005,14 +1027,14 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 5: CLINICAL CORE ----
     s5 = prs.slides.add_slide(blank)
-    slide_chrome(s5, "04 · CLINICAL CORE", "OPD Smart Queue, Doctor 3-Column EMR & Live IPD", "Built for high-volume Indian OPDs — reducing consultation & discharge turnaround time.", 5)
+    slide_chrome(s5, "04 · CLINICAL CORE", "OPD Smart Queue, Doctor 3-Column EMR & Live IPD", "Built for high-volume Indian OPDs — reducing consultation & discharge turnaround time.", 6)
     card_with_bullets(s5, 0.55, 1.82, 3.92, 4.85, "Front Desk & OPD Queue", ["1-screen registration with instant UHID", "ABDM Scan & Share QR check-in", "Waiting-room Smart TV queue board", "Token call notifications on WhatsApp & app", "Works offline during broadband outages", "Self-service Lobby Kiosk check-in mode", "80mm thermal slip & QR wristband printing"], HEX_TEAL, "Reception")
     card_with_bullets(s5, 4.71, 1.82, 3.92, 4.85, "Doctor 3-Column EMR", ["Past visits, labs & allergies side-by-side", "Marathi, Hindi & English voice-to-SOAP AI", "Keyboard-first rapid e-prescription builder", "16-rule drug interaction safety alerts", "ICD-10/11 & SNOMED-CT diagnosis lookup", "1-click branded prescription PDF share", "Referring GP portal for partner clinics"], HEX_ACCENT, "Clinicians")
     card_with_bullets(s5, 8.87, 1.82, 3.92, 4.85, "IPD Wards & Discharge", ["Live floor/bed status map (Free/Occupied/Clean)", "Nursing vitals, fluid I/O & MAR charting", "AI-assisted 1-click Discharge Summaries", "5-Dept Discharge Clearance Checklist", "Locks Security Exit Gate-Pass until cleared", "Auto-alerts Housekeeping for bed turnaround", "Digital Consent Signature Pad & Patient 360°"], HEX_SLATE, "In-Patient Care")
 
     # ---- SLIDE 6: OT, ICU, LAB & PHARMACY ----
     s6 = prs.slides.add_slide(blank)
-    slide_chrome(s6, "05 · DIAGNOSTICS & PHARMACY", "OT, ICU, Lab/RIS-PACS & Complete Medical Store", "Closing every clinical & inventory leak between operation theatres, labs, and pharmacy counters.", 6)
+    slide_chrome(s6, "05 · DIAGNOSTICS & PHARMACY", "OT, ICU, Lab/RIS-PACS & Complete Medical Store", "Closing every clinical & inventory leak between operation theatres, labs, and pharmacy counters.", 7)
     card_with_bullets(s6, 0.55, 1.82, 5.95, 2.35, "OT, CSSD & ICU Critical Care", ["Surgery calendar, WHO Pre-Op Surgical Safety Checklist & anesthesia logs", "OT consumables billing, sterile CSSD tray tracking & implant serial registry", "ICU ventilator flowsheet, Emergency / MLC register & Blood Bank cross-match"], HEX_CRIMSON, "Critical Care")
     card_with_bullets(s6, 6.83, 1.82, 5.95, 2.35, "LIS Pathology & RIS-PACS Radiology", ["Barcode sample tracking, home-collection routing & delta auto-verify rules", "Standalone TCP/HL7 analyzer bridge for automated machine ingestion", "Built-in browser DICOM / OHIF viewer (Orthanc) + multi-parameter trend PDFs"], HEX_ACCENT, "Diagnostics")
     card_with_bullets(s6, 0.55, 4.42, 5.95, 2.28, "Pharmacy & Attached Medical Store", ["FIFO batch/expiry alerts, fast POS billing & generic/salt substitute search", "Full Rx order CRUD, order history & direct patient prescription upload", "Schedule H/H1/X narcotics register, Short-Book reorder wish-list & GRN POs"], HEX_TEAL, "Pharmacy")
@@ -1020,7 +1042,7 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 7: 18 SPECIALTY PACKS ----
     s7 = prs.slides.add_slide(blank)
-    slide_chrome(s7, "06 · 18 SPECIALTY PACKS", "Toggleable Clinical Verticals — All Built In", "Enable only the departments your hospital runs; switch on new specialties anytime.", 7)
+    slide_chrome(s7, "06 · 18 SPECIALTY PACKS", "Toggleable Clinical Verticals — All Built In", "Enable only the departments your hospital runs; switch on new specialties anytime.", 8)
     packs = [
         ("Cardiology & Cath Lab", "NPPA stent barcode, 90-min D2B, ECG/Echo/TMT/Holter"),
         ("Dental & Maxillofacial", "32-tooth Odontogram, RCT plans, lab orders, EMIs"),
@@ -1051,7 +1073,7 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 8: HR, BIOMETRIC & PAYROLL ----
     s8 = prs.slides.add_slide(blank)
-    slide_chrome(s8, "07 · HR, BIOMETRIC & PAYROLL", "Formula-Driven Attendance & Multi-Unit Payroll", "Built specifically for Indian hospitals with separate or combined payroll across units.", 8)
+    slide_chrome(s8, "07 · HR, BIOMETRIC & PAYROLL", "Formula-Driven Attendance & Multi-Unit Payroll", "Built specifically for Indian hospitals with separate or combined payroll across units.", 9)
     card_with_bullets(s8, 0.55, 1.82, 5.95, 2.35, "Separate OR Combined Unit Payroll", ["Hospital Admin picks Combined or Separate payroll for Hospital, Canteen, Pathology & Pharmacy", "Staff directories stay auto-synced across units — zero duplicate entry", "Every employee gets 'My Space' on both Web & Mobile (attendance, slips, leaves)"], HEX_TEAL, "Unit Control")
     card_with_bullets(s8, 6.83, 1.82, 5.95, 2.35, "Formula-Driven Statutory Compliance", ["Global & per-employee toggleable PF (12%), ESIC (0.75%), MH PT (₹200) & Doctor TDS 194J", "Staff without PF receive full salary cleanly — zero manual Excel overrides", "Generates PF ECR, ESIC CSV, MH PT Form III, Form 16 draft & Bank NEFT payout sheets"], HEX_ACCENT, "Payroll Engine")
     card_with_bullets(s8, 0.55, 4.42, 5.95, 2.28, "Biometric Sync & Shift Management", ["Direct ADMS biometric machine push webhook + Excel/CSV punch import & export", "Handles double-shifts (16h), late marks, night duty allowance & month-end lock", "Weekly duty roster planner, holiday calendar & salary revision history"], HEX_SLATE, "Attendance")
@@ -1059,14 +1081,14 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 9: CANTEEN, VENDORS & OPS PLUS ----
     s9 = prs.slides.add_slide(blank)
-    slide_chrome(s9, "08 · CANTEEN & COMMAND PLUS", "Kitchen P&L, Outsourced Vendors & 12 Ops Modules", "Complete non-clinical control — zero blind spots across hospital support services.", 9)
+    slide_chrome(s9, "08 · CANTEEN & COMMAND PLUS", "Kitchen P&L, Outsourced Vendors & 12 Ops Modules", "Complete non-clinical control — zero blind spots across hospital support services.", 10)
     card_with_bullets(s9, 0.55, 1.82, 4.0, 4.85, "Canteen & Dietary Suite", ["Live IPD diet sheet (Diabetic, Renal, Soft, NPO)", "Visitor counter POS & staff meal coupons", "Daily menu planner & room-attendant orders", "Grocery/vegetable purchase orders & stock", "Daily wastage & spoilage loss tracker", "Monthly / yearly collection & P&L analytics", "Bedside tray QR delivery confirmation"], HEX_TEAL, "Food Services")
     card_with_bullets(s9, 4.75, 1.82, 4.0, 4.85, "Outsourced Vendor Engine", ["Security, Housekeeping, Laundry & BMW", "Automated shift attendance vs contract SLA", "Shortfall penalty auto-calculation", "PF / ESIC / Police Verification vaults", "Monthly contractor invoice reconciliation", "Biomedical equipment AMC & expiry alerts", "Petty cash vouchers w/ dual approval"], HEX_ACCENT, "Contracts & HR")
     card_with_bullets(s9, 8.95, 1.82, 3.83, 4.85, "12 Command Center Plus", ["MGPS Oxygen & Gas manifold PSI logs", "Statutory License Vault (Fire NOC, AERB)", "Live On-Call Doctor Board", "HICC / HAI infection surveillance", "SBAR nursing shift handover log", "Porter & wheelchair dispatch tracker", "RFQ 3-Quote, Mortuary/MCCD, CRM, NPS, Charity & Ambulance Fleet"], HEX_SLATE, "Ops Plus")
 
     # ---- SLIDE 10: 3 LIVE-SYNCED MOBILE APPS ----
     s10 = prs.slides.add_slide(blank)
-    slide_chrome(s10, "09 · LIVE-SYNCED MOBILE SUITE", "3 Native Flutter Apps (Android & iOS) + Lobby Kiosk", "Now upgraded with Patient 360°, Live Camera QR Scanning, Porter Dispatch, OPD Booking & My Space.", 10)
+    slide_chrome(s10, "09 · LIVE-SYNCED MOBILE SUITE", "3 Native Flutter Apps (Android & iOS) + Lobby Kiosk", "Now upgraded with Code Red Fire Alarm, Licensing Demos, Patient 360°, Live QR, Porters & My Space.", 11)
     for i, (atitle, asub, acolor, abullets) in enumerate([
         ("Consumer Health Locker", "Public · Patients & Families", HEX_TEAL, [
             "Book OPD slots directly into live hospital queue",
@@ -1097,14 +1119,14 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 11: AI, WHATSAPP & PAYMENTS ----
     s11 = prs.slides.add_slide(blank)
-    slide_chrome(s11, "10 · SMART AUTOMATION", "WhatsApp Bot, Regional AI & Split Settlements", "Meet patients where they already are — while giving hospitals full control over AI costs.", 11)
+    slide_chrome(s11, "10 · SMART AUTOMATION", "WhatsApp Bot, Regional AI & Split Settlements", "Meet patients where they already are — while giving hospitals full control over AI costs.", 12)
     card_with_bullets(s11, 0.55, 1.82, 3.92, 4.85, "Hospital WhatsApp Bot", ["Branded under the hospital's own number", "Conversational OPD booking & rescheduling", "Live token turn alerts before visit", "Instant PDF delivery: Rx, Lab Reports, GST Bills", "In-room attendant canteen ordering", "Automated vaccine & IVF follow-up alerts"], HEX_GREEN, "Messaging")
     card_with_bullets(s11, 4.71, 1.82, 3.92, 4.85, "AI Assistant (BYOK Control)", ["Supports Google Gemini or OpenAI keys", "Hospital sets monthly quota inside Settings", "1-click 'Test Connection' & live usage meter", "Voice-to-SOAP notes in MR, HI & EN", "Drafts IPD discharge summaries in seconds", "₹0 cost whenever AI features are switched off"], HEX_ACCENT, "Intelligence")
     card_with_bullets(s11, 8.87, 1.82, 3.92, 4.85, "Razorpay Route & Tally", ["UPI, Cards, Netbanking & QR checkout", "Automatic direct bank split settlements", "Separate GST account for attached pharmacy", "Signed webhook reconciliation prevents errors", "Tally Prime XML & Zoho Books CSV exports", "Zero monthly gateway fee (pay per txn only)"], HEX_SLATE, "Payments")
 
     # ---- SLIDE 12: SECURITY & COMPLIANCE ----
     s12 = prs.slides.add_slide(blank)
-    slide_chrome(s12, "11 · SECURITY & COMPLIANCE", "Strict Hospital Isolation, ABDM & NABH Readiness", "Engineered from day one for patient privacy, audit clarity, and national healthcare standards.", 12)
+    slide_chrome(s12, "11 · SECURITY & COMPLIANCE", "Strict Hospital Isolation, ABDM & NABH Readiness", "Engineered from day one for patient privacy, audit clarity, and national healthcare standards.", 13)
     for idx, (stitle, sdesc, scolor) in enumerate([
         ("Strict Hospital Data Isolation", "Every hospital operates in a logically sealed data vault enforced at the database engine itself — preventing any cross-hospital leak.", HEX_SLATE),
         ("30+ Role Permission Matrix", "Admins control exactly who can view, create, edit, approve, or export across every module with server-side privilege checks.", HEX_TEAL),
@@ -1122,7 +1144,7 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 13: COMPETITIVE COMPARISON ----
     s13 = prs.slides.add_slide(blank)
-    slide_chrome(s13, "12 · COMPETITIVE EDGE", "Vaidya Nidhi vs. Palash HMIS & Akhil Miracle HIS", "Built with modern cloud speed, mobile apps, and AI — without legacy licensing lock-in.", 13)
+    slide_chrome(s13, "12 · COMPETITIVE EDGE", "Vaidya Nidhi vs. Palash HMIS & Akhil Miracle HIS", "Built with modern cloud speed, mobile apps, and AI — without legacy licensing lock-in.", 14)
     rows = [
         ("Capability", "Vaidya Nidhi (StratEdge Algo)", "Legacy HMIS (Palash / Akhil)"),
         ("Modern Responsive UI (Mobile Browser)", "✓ Full Desktop, Tablet & Phone", "Desktop-centric; limited mobile UX"),
@@ -1158,7 +1180,7 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 14: SIMPLIFIED RUNNING COSTS ----
     s14 = prs.slides.add_slide(blank)
-    slide_chrome(s14, "13 · RUNNING COSTS", "Predictable Hosting & Transparent Actuals", "Zero vendor markup — optional add-ons cost ₹0 when turned off.", 14)
+    slide_chrome(s14, "13 · RUNNING COSTS", "Predictable Hosting & Transparent Actuals", "Zero vendor markup — optional add-ons cost ₹0 when turned off.", 15)
     add_rect(s14, 0.55, 1.82, 12.23, 1.40, HEX_SLATE, radius=True)
     add_text(s14, 0.9, 2.02, 11.5, 0.3, "CLOUD HOSTING & BACKUPS (DEDICATED DEPLOYMENT)", size=10, color="#5EEAD4", bold=True)
     add_text(s14, 0.9, 2.38, 11.5, 0.45, COMMERCIALS["hosting_summary"], size=21, color="#FFFFFF", bold=True)
@@ -1182,17 +1204,21 @@ def build_proposal_pptx(pptx_path: Path):
 
     # ---- SLIDE 15: COMMERCIALS & ROLLOUT ----
     s15 = prs.slides.add_slide(blank)
-    slide_chrome(s15, "14 · COMMERCIALS & ROLLOUT", "Flexible Launch Options & 4-Week Go-Live Plan", "All commercial figures are exclusive of GST and applicable third-party charges (*editable proposal draft).", 15)
-    add_rect(s15, 0.55, 1.82, 5.95, 2.35, HEX_SLATE, radius=True)
-    add_text(s15, 0.85, 2.02, 5.3, 0.26, "DEDICATED HOSPITAL DEPLOYMENT (RECOMMENDED)", size=9.2, color="#5EEAD4", bold=True)
-    add_text(s15, 0.85, 2.35, 3.2, 0.65, inr(COMMERCIALS["final_price"]), size=32, color="#FFFFFF", bold=True)
-    add_text(s15, 3.9, 2.52, 2.3, 0.4, f"30% OFF {inr(COMMERCIALS['standard_price'])}\nExcl. GST & charges", size=10, color="#CBD5E1")
-    add_text(s15, 0.85, 3.12, 5.3, 0.85, f"•  40% Kick-Off · 30% UAT · 30% Go-Live\n•  Includes 3 Months FREE Go-Live Defect Warranty\n•  Year 2+ Optional AMC: {inr(COMMERCIALS['amc_annual'])}/yr ({inr(COMMERCIALS['amc_annual']//12)}/mo eq.)", size=10.5, color="#E2E8F0", line_spacing=1.35)
+    slide_chrome(s15, "14 · COMMERCIALS & LICENSING", "3 Flexible Models: One-Time + AMC · SaaS · Lease / Rent", "All commercial figures are exclusive of GST and applicable third-party charges (*editable proposal draft).", 16)
+    add_rect(s15, 0.55, 1.82, 3.92, 2.38, HEX_SLATE, radius=True)
+    add_text(s15, 0.78, 2.00, 3.45, 0.24, "ONE-TIME + ANNUAL AMC (CAPEX)", size=8.8, color="#5EEAD4", bold=True)
+    add_text(s15, 0.78, 2.28, 3.45, 0.55, inr(COMMERCIALS["final_price"]), size=28, color="#FFFFFF", bold=True)
+    add_text(s15, 0.78, 2.86, 3.45, 1.15, f"•  30% OFF {inr(COMMERCIALS['standard_price'])} (40/30/30 milestones)\n•  3 Months FREE Go-Live Warranty\n•  Year 2+ AMC: {inr(COMMERCIALS['amc_annual'])}/yr\n•  Pharmacy One-Time demo: ₹75k + ₹12k AMC", size=9.6, color="#E2E8F0", line_spacing=1.35)
 
-    add_rect(s15, 6.83, 1.82, 5.95, 2.35, "#FFFFFF", HEX_TEAL, radius=True, line_pt=1.5)
-    add_text(s15, 7.13, 2.02, 5.3, 0.26, "OPTIONAL MONTHLY SAAS SUBSCRIPTION", size=9.2, color=HEX_TEAL, bold=True)
-    add_text(s15, 7.13, 2.35, 5.3, 0.65, f"{inr(COMMERCIALS['saas_starter_mo'])} – {inr(COMMERCIALS['saas_pro_mo'])} / mo", size=24, color=HEX_SLATE, bold=True)
-    add_text(s15, 7.13, 3.12, 5.3, 0.85, "•  Starter Clinic / Nursing Home: ₹7,500 / mo (excl. GST)\n•  Multi-Specialty Pro (18 Packs + Payroll + Apps): ₹14,500 / mo\n•  Hosting, daily backups & managed upgrades included", size=10.5, color="#334155", line_spacing=1.35)
+    add_rect(s15, 4.71, 1.82, 3.92, 2.38, "#FFFFFF", HEX_TEAL, radius=True, line_pt=1.5)
+    add_text(s15, 4.94, 2.00, 3.45, 0.24, "SAAS SUBSCRIPTION (OPEX)", size=8.8, color=HEX_TEAL, bold=True)
+    add_text(s15, 4.94, 2.28, 3.45, 0.55, f"{inr(COMMERCIALS['saas_starter_mo'])} – {inr(COMMERCIALS['saas_pro_mo'])} / mo", size=21, color=HEX_SLATE, bold=True)
+    add_text(s15, 4.94, 2.86, 3.45, 1.15, "•  Hospital Starter ₹7,500 · Pro ₹14,500/mo\n•  Pharmacy Lite ₹2,999 · Pro ₹4,999/mo\n•  Hosting, daily backups & updates incl.\n•  Self-service upgrade & add-on packs", size=9.6, color="#334155", line_spacing=1.35)
+
+    add_rect(s15, 8.87, 1.82, 3.91, 2.38, "#FFFBEB", "#D97706", radius=True, line_pt=1.3)
+    add_text(s15, 9.10, 2.00, 3.45, 0.24, "LEASE / RENT (TURNKEY)", size=8.8, color="#B45309", bold=True)
+    add_text(s15, 9.10, 2.28, 3.45, 0.55, f"{inr(COMMERCIALS['lease_pharmacy_mo'])} – {inr(COMMERCIALS['lease_hospital_mo'])} / mo", size=21, color=HEX_SLATE, bold=True)
+    add_text(s15, 9.10, 2.86, 3.45, 1.15, "•  Hospital Lease: ₹18,000/mo (₹50k dep)\n•  Pharmacy Rent: ₹3,500/mo (₹10k dep)\n•  6–12 mo lock-in, refundable deposit\n•  Option to convert to One-Time later", size=9.6, color="#78350F", line_spacing=1.35)
 
     for i, (wk, wt, wd) in enumerate([
         ("Week 1", "Cloud Setup & Import", "Provision Mumbai server, SSL, wards, beds, tariffs & Palash/CSV migration"),
@@ -1221,13 +1247,13 @@ def build_proposal_pptx(pptx_path: Path):
     add_rect(s16, 0.7, 2.15, 5.65, 4.15, HEX_SLATE_SOFT, "#334155", radius=True)
     add_text(s16, 0.98, 2.38, 5.1, 0.3, "KEY DECISIONS CHECKLIST", size=10, color=HEX_TEAL_BRIGHT, bold=True)
     checklist = [
-        "☐  Deployment Mode: Dedicated One-Time vs. Monthly SaaS",
-        "☐  Active Specialty Packs enabled for Day 1",
+        "☐  Licensing: One-Time + AMC vs. SaaS vs. Lease / Rent",
+        "☐  Active Specialty Packs & Pharmacy Store tier confirmed",
         "☐  Payroll Mode: Separate per unit vs. Combined run",
-        "☐  Pharmacy / Lab: In-house vs. separate GST / Route account",
+        "☐  Fire Safety Alarm (Code Red) zones & extinguishers logged",
+        "☐  Go-Live Onboarding Guide owner assigned",
         "☐  Legacy Data: Palash / Excel CSV export shared",
         "☐  Optional Add-Ons: WhatsApp, Biometric & AI API key",
-        "☐  Named Hospital Admin & Go-Live target date confirmed",
     ]
     add_text(s16, 0.98, 2.80, 5.1, 3.25, "\n".join(checklist), size=11.0, color="#E2E8F0", line_spacing=1.55)
 
@@ -1255,7 +1281,7 @@ def build_proposal_pptx(pptx_path: Path):
             run.font.color.rgb = rgb("#FFFFFF" if r_idx == 0 else HEX_SLATE)
 
     add_rect(s16, 6.65, 5.55, 5.98, 0.75, "#134E4A", HEX_TEAL_BRIGHT, radius=True)
-    add_text(s16, 6.85, 5.65, 5.6, 0.55, f"Live Demo Ready  ·  Hospital Code: endoworld (30 Pre-Seeded Roles)\n{PROVIDER['phone']}   |   {PROVIDER['email']}   |   {PROVIDER['web']}", size=10.2, color="#FFFFFF", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    add_text(s16, 6.85, 5.65, 5.6, 0.55, f"Live Demo Ready  ·  8 Tenants (SaaS / One-Time / Lease · 36+ Logins)\n{PROVIDER['phone']}   |   {PROVIDER['email']}   |   {PROVIDER['web']}", size=10.0, color="#FFFFFF", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     add_text(s16, 0.7, 6.65, 11.9, 0.4, f"{PROVIDER['name']}  ·  {PROVIDER['address']}  ·  {PROVIDER['phone']}  ·  {PROVIDER['web']}", size=10, color="#94A3B8", align=PP_ALIGN.CENTER)
 
