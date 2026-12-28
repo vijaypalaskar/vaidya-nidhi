@@ -44,24 +44,36 @@ const SUB_ROLE_PRESETS = {
   AmbulanceDriver: ["Ambulance Driver", "EMT Paramedic"],
 };
 
-export function UsersPage({ users, session, onRefresh, notify }) {
+export function UsersPage({ users, tenants = [], session, onRefresh, onImpersonate, notify }) {
   const [tab, setTab] = useState("users");
   const [rolePerms, setRolePerms] = useState([]);
   const [permLoaded, setPermLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [tenantFilter, setTenantFilter] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm] = useState({ username: "", full_name: "", email: "", phone: "", password: "", role: "Doctor", sub_role: "", department: "", specialization: "" });
   const [editForm, setEditForm] = useState({ full_name: "", role: "", sub_role: "", department: "", specialization: "", phone: "", email: "", active: true, new_password: "" });
 
-  const allowedCreateRoles = session.role === "SuperAdmin" ? ALL_ROLES : ALL_ROLES.filter((r) => r !== "SuperAdmin");
+  const isSuper = session.role === "SuperAdmin";
+  const canLoginAs = ["SuperAdmin", "HospitalAdmin", "MedicalSuperintendent"].includes(session.role);
+  const allowedCreateRoles = isSuper
+    ? ALL_ROLES
+    : session.role === "Pharmacist" || session.role === "StoreManager"
+      ? ["Pharmacist", "StoreManager"]
+      : session.role === "CanteenStaff"
+        ? ["CanteenStaff", "Dietitian"]
+        : session.role === "LabTech" || session.role === "Radiologist"
+          ? ["LabTech", "Radiologist", "Phlebotomist"]
+          : ALL_ROLES.filter((r) => r !== "SuperAdmin");
 
   const filtered = users.filter((u) => {
+    if (isSuper && tenantFilter !== "all" && u.tenant_slug !== tenantFilter) return false;
     if (roleFilter && u.role !== roleFilter) return false;
     if (query.trim()) {
       const q = query.trim().toLowerCase();
-      return (u.full_name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q) || (u.department || "").toLowerCase().includes(q);
+      return (u.full_name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q) || (u.department || "").toLowerCase().includes(q) || (u.tenant_name || "").toLowerCase().includes(q);
     }
     return true;
   });
@@ -208,9 +220,16 @@ export function UsersPage({ users, session, onRefresh, notify }) {
         <div className="between">
           <div className="row" style={{ flex: 1 }}>
             <input className="input" style={{ flex: "1 1 180px", maxWidth: "100%", minWidth: 0 }} placeholder="Search name, username, dept..." value={query} onChange={(e) => setQuery(e.target.value)} />
+            {isSuper && (
+              <select className="input" style={{ flex: "1 1 150px", maxWidth: "100%", minWidth: 0 }} value={tenantFilter} onChange={(e) => setTenantFilter(e.target.value)}>
+                <option value="all">All Hospitals</option>
+                <option value="platform">Platform</option>
+                {tenants.map((t) => <option key={t.id} value={t.slug}>{t.name}</option>)}
+              </select>
+            )}
             <select className="input" style={{ flex: "1 1 140px", maxWidth: "100%", minWidth: 0 }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
               <option value="">All Roles</option>
-              {ALL_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+              {allowedCreateRoles.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
           <div className="row">
@@ -221,17 +240,21 @@ export function UsersPage({ users, session, onRefresh, notify }) {
 
         <div className="table-wrap mt-2">
           <table>
-            <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>User</th>{isSuper && <th>Hospital</th>}<th>Role</th><th>Department</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.map((u) => (
-                <tr key={u.id}>
+                <tr key={`${u.tenant_id || ""}-${u.id}`}>
                   <td><strong>{u.full_name}</strong><div className="muted" style={{ fontSize: 11 }}>{u.username}</div></td>
+                  {isSuper && <td style={{ fontSize: 12 }}><strong>{u.tenant_name || u.tenant_slug}</strong></td>}
                   <td><span className="badge badge-brand">{u.role}</span>{u.sub_role && <div className="muted" style={{ fontSize: 11 }}>{u.sub_role}</div>}</td>
                   <td>{u.department || "-"}{u.specialization ? <div className="muted" style={{ fontSize: 11 }}>{u.specialization}</div> : null}</td>
                   <td style={{ fontSize: 12 }}>{u.phone || "-"}<div className="muted" style={{ fontSize: 11 }}>{u.email}</div></td>
                   <td><StatusBadge status={u.active ? "Active" : "Suspended"} /></td>
                   <td>
                     <div className="row">
+                      {canLoginAs && u.active && u.username !== session.username && onImpersonate && (isSuper || u.role !== "SuperAdmin") && (
+                        <button className="btn btn-primary" style={{ padding: "5px 9px", fontSize: 11.5 }} onClick={() => onImpersonate(u)}>🔑 Login As</button>
+                      )}
                       <button className="btn" onClick={() => openEdit(u)}>Edit</button>
                       <button className={`btn ${u.active ? "btn-danger" : "btn-primary"}`} onClick={() => toggleActive(u)}>
                         {u.active ? "Deactivate" : "Activate"}

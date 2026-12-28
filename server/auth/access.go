@@ -36,10 +36,16 @@ func CanAccess(role, method, path string) bool {
 	if path == "/api/ops/notices" && method == http.MethodGet {
 		return role != ""
 	}
-	if (path == "/api/analytics/dashboard" || path == "/api/notifications/summary" || path == "/api/auth/change-password" || path == "/api/hr/holidays" || (path == "/api/settings/branding" && method == http.MethodGet) || (path == "/api/ops/tariffs" && method == http.MethodGet)) && role != "" {
+	if (path == "/api/analytics/dashboard" || path == "/api/notifications/summary" || path == "/api/auth/change-password" || path == "/api/auth/stop-impersonation" || path == "/api/plans/catalog" || path == "/api/plans/my-usage" || path == "/api/settings/tenant-config" || path == "/api/hr/holidays" || (path == "/api/settings/branding" && method == http.MethodGet) || (path == "/api/ops/tariffs" && method == http.MethodGet)) && role != "" {
 		if path == "/api/hr/holidays" && method != http.MethodGet {
 			return role == "HospitalAdmin" || role == "MedicalSuperintendent" || role == "HR"
 		}
+		return true
+	}
+	if strings.HasPrefix(path, "/api/billing/subscription/") && (role == "Pharmacist" || role == "StoreManager") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/auth/impersonate/") && (role == "HospitalAdmin" || role == "MedicalSuperintendent") {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/ops/incidents") && role != "" && role != "Patient" && role != "Family" {
@@ -119,6 +125,7 @@ func CanAccess(role, method, path string) bool {
 		return strings.HasPrefix(path, "/api/pharmacy/") ||
 			strings.HasPrefix(path, "/api/ops/stores") ||
 			strings.HasPrefix(path, "/api/hr/") ||
+			strings.HasPrefix(path, "/api/users") ||
 			strings.HasPrefix(path, "/api/files") ||
 			strings.HasPrefix(path, "/api/ops/vouchers") ||
 			strings.HasPrefix(path, "/api/sync/") ||
@@ -128,6 +135,7 @@ func CanAccess(role, method, path string) bool {
 			strings.HasPrefix(path, "/api/clinical/blood") ||
 			strings.HasPrefix(path, "/api/clinical/dicom/") ||
 			strings.HasPrefix(path, "/api/hr/") ||
+			strings.HasPrefix(path, "/api/users") ||
 			strings.HasPrefix(path, "/api/specialties/") ||
 			strings.HasPrefix(path, "/api/files/") ||
 			strings.HasPrefix(path, "/api/pdf/") ||
@@ -166,6 +174,7 @@ func CanAccess(role, method, path string) bool {
 	case "CanteenStaff":
 		return strings.HasPrefix(path, "/api/ops/canteen") ||
 			strings.HasPrefix(path, "/api/hr/") ||
+			strings.HasPrefix(path, "/api/users") ||
 			strings.HasPrefix(path, "/api/ops/helpdesk") ||
 			strings.HasPrefix(path, "/api/mobile/field/")
 	case "Security", "Housekeeping", "Phlebotomist", "AmbulanceDriver":

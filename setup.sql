@@ -83,6 +83,17 @@ BEGIN
         (v_endo_tenant_id,  'amb.ewh',     'Sanjay More', 'ambulance@endoworldhospital.com', '9800000028', crypt('Vaidya@2026', gen_salt('bf', 10)), 'AmbulanceDriver', 'Emergency', '', TRUE, 'bootstrap')
     ON CONFLICT (tenant_id, username) DO NOTHING;
 
+    -- Demo Starter Plan Admin (khandagle) & Pro Plan Admin (apexcare) for 3-plan live demo
+    INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+    SELECT id, 'khandagle.admin', 'Khandagle Hospital Admin (Starter)', 'admin@khandaglehospital.com', '9800000031', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+    FROM tenants WHERE slug = 'khandagle'
+    ON CONFLICT (tenant_id, username) DO NOTHING;
+
+    INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+    SELECT id, 'apex.admin', 'Apex Care Admin (Pro)', 'admin@apexcare.local', '9800000032', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+    FROM tenants WHERE slug = 'apexcare'
+    ON CONFLICT (tenant_id, username) DO NOTHING;
+
     -- Seed Wards & Beds for Endoworld demo
     INSERT INTO wards (tenant_id, name, floor, ward_type, daily_rate_paise)
     VALUES

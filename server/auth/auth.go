@@ -31,15 +31,17 @@ type identityCtxKey struct{}
 
 // Identity represents the authenticated principal scoped to one tenant.
 type Identity struct {
-	TenantID   string `json:"tenant_id"`
-	TenantSlug string `json:"tenant_slug"`
-	TenantName string `json:"tenant_name"`
-	Username   string `json:"username"`
-	FullName   string `json:"full_name"`
-	Role       string `json:"role"`
-	SubRole    string `json:"sub_role,omitempty"`
-	Department string `json:"department,omitempty"`
-	Phone      string `json:"phone,omitempty"`
+	TenantID         string `json:"tenant_id"`
+	TenantSlug       string `json:"tenant_slug"`
+	TenantName       string `json:"tenant_name"`
+	Username         string `json:"username"`
+	FullName         string `json:"full_name"`
+	Role             string `json:"role"`
+	SubRole          string `json:"sub_role,omitempty"`
+	Department       string `json:"department,omitempty"`
+	Phone            string `json:"phone,omitempty"`
+	ImpersonatedBy   string `json:"impersonated_by,omitempty"`
+	ImpersonatedRole string `json:"impersonated_role,omitempty"`
 }
 
 // IdentityFromContext extracts the authenticated Identity from request context.
@@ -84,6 +86,8 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/otp/verify", s.verifyOTP)
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("POST /api/auth/change-password", s.changePassword)
+	mux.HandleFunc("POST /api/auth/impersonate/{id}", s.impersonateUser)
+	mux.HandleFunc("POST /api/auth/stop-impersonation", s.stopImpersonation)
 	mux.HandleFunc("GET /api/users", s.listUsers)
 	mux.HandleFunc("GET /api/users/export.csv", s.exportUsersCSV)
 	mux.HandleFunc("POST /api/users", s.createUser)
@@ -129,12 +133,14 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 		}
 		var id Identity
 		err := s.pool.QueryRow(r.Context(), `
-			SELECT s.tenant_id::text, t.slug, t.name, s.username, s.full_name, s.role, COALESCE(u.sub_role,''), COALESCE(u.department,'')
+			SELECT s.tenant_id::text, t.slug, t.name, s.username, s.full_name, s.role,
+			       COALESCE(u.sub_role,''), COALESCE(u.department,''),
+			       COALESCE(s.orig_username,''), COALESCE(s.orig_role,'')
 			FROM auth_sessions s
 			JOIN tenants t ON t.id = s.tenant_id
 			LEFT JOIN user_accounts u ON u.tenant_id = s.tenant_id AND u.username = s.username
 			WHERE s.token_hash = $1 AND s.expires_at > NOW() AND t.status <> 'Suspended'
-		`, hashToken(token)).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.SubRole, &id.Department)
+		`, hashToken(token)).Scan(&id.TenantID, &id.TenantSlug, &id.TenantName, &id.Username, &id.FullName, &id.Role, &id.SubRole, &id.Department, &id.ImpersonatedBy, &id.ImpersonatedRole)
 		if err != nil {
 			platform.WriteError(w, http.StatusUnauthorized, "session expired or invalid")
 			return
@@ -452,12 +458,176 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"updated": true})
 }
 
+func deptManagerAllowedRoles(actorRole string) []string {
+	switch actorRole {
+	case "Pharmacist", "StoreManager":
+		return []string{"Pharmacist", "StoreManager"}
+	case "CanteenStaff":
+		return []string{"CanteenStaff", "Dietitian"}
+	case "LabTech", "Radiologist":
+		return []string{"LabTech", "Radiologist", "Phlebotomist"}
+	default:
+		return nil
+	}
+}
+
+func canManageTargetRole(actorRole, targetRole string) bool {
+	if actorRole == "SuperAdmin" {
+		return targetRole != ""
+	}
+	if actorRole == "HospitalAdmin" || actorRole == "MedicalSuperintendent" {
+		return targetRole != "" && targetRole != "SuperAdmin"
+	}
+	if actorRole == "HR" {
+		return targetRole != "" && targetRole != "SuperAdmin" && targetRole != "HospitalAdmin" && targetRole != "MedicalSuperintendent"
+	}
+	for _, r := range deptManagerAllowedRoles(actorRole) {
+		if r == targetRole {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) impersonateUser(w http.ResponseWriter, r *http.Request) {
+	actor := IdentityFromContext(r.Context())
+	if actor.Role != "SuperAdmin" && actor.Role != "HospitalAdmin" && actor.Role != "MedicalSuperintendent" {
+		platform.WriteError(w, http.StatusForbidden, "only SuperAdmin, HospitalAdmin, or MedicalSuperintendent can use Login As")
+		return
+	}
+	uid, err := platform.ParseID(r.PathValue("id"))
+	if err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "invalid user id")
+		return
+	}
+	var targetTenantID, targetSlug, targetName, targetUsername, targetFull, targetRole, targetSub, targetDept string
+	var active bool
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.role, COALESCE(u.sub_role,''), COALESCE(u.department,''), u.active
+		FROM user_accounts u JOIN tenants t ON t.id = u.tenant_id
+		WHERE u.id = $1
+	`, uid).Scan(&targetTenantID, &targetSlug, &targetName, &targetUsername, &targetFull, &targetRole, &targetSub, &targetDept, &active)
+	if err != nil {
+		platform.WriteError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if !active {
+		platform.WriteError(w, http.StatusBadRequest, "cannot login as an inactive user")
+		return
+	}
+	if actor.Role != "SuperAdmin" {
+		if targetTenantID != actor.TenantID || targetRole == "SuperAdmin" {
+			platform.WriteError(w, http.StatusForbidden, "not allowed to login as this user")
+			return
+		}
+	}
+	token := extractBearerOrCookie(r)
+	if token == "" {
+		platform.WriteError(w, http.StatusUnauthorized, "session token required")
+		return
+	}
+	// Preserve original admin identity if not already impersonating
+	_, err = s.pool.Exec(r.Context(), `
+		UPDATE auth_sessions
+		SET orig_tenant_id = COALESCE(orig_tenant_id, $2::uuid),
+		    orig_username  = CASE WHEN orig_username = '' THEN $3 ELSE orig_username END,
+		    orig_role      = CASE WHEN orig_role = '' THEN $4 ELSE orig_role END,
+		    orig_full_name = CASE WHEN orig_full_name = '' THEN $5 ELSE orig_full_name END,
+		    tenant_id = $6::uuid,
+		    username  = $7,
+		    full_name = $8,
+		    role      = $9
+		WHERE token_hash = $1
+	`, hashToken(token), actor.TenantID, actor.Username, actor.Role, actor.FullName,
+		targetTenantID, targetUsername, targetFull, targetRole)
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "impersonate user", err)
+		return
+	}
+	// Audit trail
+	_, _ = s.pool.Exec(r.Context(), `
+		INSERT INTO audit_logs (tenant_id, actor_username, actor_role, action, entity_type, entity_id, details)
+		VALUES ($1::uuid, $2, $3, 'IMPERSONATE_LOGIN', 'user_accounts', $4, $5)
+	`, targetTenantID, actor.Username, actor.Role, fmt.Sprintf("%d", uid), fmt.Sprintf("Direct login as %s (%s)", targetUsername, targetRole))
+
+	platform.WriteJSON(w, http.StatusOK, Identity{
+		TenantID: targetTenantID, TenantSlug: targetSlug, TenantName: targetName,
+		Username: targetUsername, FullName: targetFull, Role: targetRole,
+		SubRole: targetSub, Department: targetDept,
+		ImpersonatedBy: actor.Username, ImpersonatedRole: actor.Role,
+	})
+}
+
+func (s *Service) stopImpersonation(w http.ResponseWriter, r *http.Request) {
+	token := extractBearerOrCookie(r)
+	if token == "" {
+		platform.WriteError(w, http.StatusUnauthorized, "session required")
+		return
+	}
+	var origTID, origUser, origRole, origFull string
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT COALESCE(orig_tenant_id::text,''), COALESCE(orig_username,''), COALESCE(orig_role,''), COALESCE(orig_full_name,'')
+		FROM auth_sessions WHERE token_hash = $1
+	`, hashToken(token)).Scan(&origTID, &origUser, &origRole, &origFull)
+	if err != nil || origTID == "" || origUser == "" {
+		platform.WriteError(w, http.StatusBadRequest, "no active impersonation session")
+		return
+	}
+	_, err = s.pool.Exec(r.Context(), `
+		UPDATE auth_sessions
+		SET tenant_id = orig_tenant_id,
+		    username  = orig_username,
+		    full_name = orig_full_name,
+		    role      = orig_role,
+		    orig_tenant_id = NULL,
+		    orig_username  = '',
+		    orig_role      = '',
+		    orig_full_name = ''
+		WHERE token_hash = $1
+	`, hashToken(token))
+	if err != nil {
+		platform.DatabaseError(s.logger, w, "stop impersonation", err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"restored": true, "username": origUser, "role": origRole})
+}
+
 func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	id := IdentityFromContext(r.Context())
-	rows, err := s.pool.Query(r.Context(), `
-		SELECT id, username, full_name, email, phone, role, COALESCE(sub_role,''), department, specialization, active, created_at
-		FROM user_accounts WHERE tenant_id = $1::uuid ORDER BY role, full_name
-	`, id.TenantID)
+	tenantFilter := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	deptRoles := deptManagerAllowedRoles(id.Role)
+
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if id.Role == "SuperAdmin" && (tenantFilter == "" || tenantFilter == "all") {
+		rows, err = s.pool.Query(r.Context(), `
+			SELECT u.id, u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.email, u.phone, u.role, COALESCE(u.sub_role,''), u.department, u.specialization, u.active, u.created_at
+			FROM user_accounts u JOIN tenants t ON t.id = u.tenant_id
+			ORDER BY t.name, u.role, u.full_name
+		`)
+	} else if id.Role == "SuperAdmin" && tenantFilter != "" {
+		rows, err = s.pool.Query(r.Context(), `
+			SELECT u.id, u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.email, u.phone, u.role, COALESCE(u.sub_role,''), u.department, u.specialization, u.active, u.created_at
+			FROM user_accounts u JOIN tenants t ON t.id = u.tenant_id
+			WHERE u.tenant_id = $1::uuid
+			ORDER BY u.role, u.full_name
+		`, tenantFilter)
+	} else if len(deptRoles) > 0 {
+		rows, err = s.pool.Query(r.Context(), `
+			SELECT u.id, u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.email, u.phone, u.role, COALESCE(u.sub_role,''), u.department, u.specialization, u.active, u.created_at
+			FROM user_accounts u JOIN tenants t ON t.id = u.tenant_id
+			WHERE u.tenant_id = $1::uuid AND u.role = ANY($2)
+			ORDER BY u.role, u.full_name
+		`, id.TenantID, deptRoles)
+	} else {
+		rows, err = s.pool.Query(r.Context(), `
+			SELECT u.id, u.tenant_id::text, t.slug, t.name, u.username, u.full_name, u.email, u.phone, u.role, COALESCE(u.sub_role,''), u.department, u.specialization, u.active, u.created_at
+			FROM user_accounts u JOIN tenants t ON t.id = u.tenant_id
+			WHERE u.tenant_id = $1::uuid ORDER BY u.role, u.full_name
+		`, id.TenantID)
+	}
 	if err != nil {
 		platform.DatabaseError(s.logger, w, "list users", err)
 		return
@@ -466,14 +636,15 @@ func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0)
 	for rows.Next() {
 		var uid int64
-		var u, fn, em, ph, role, srole, dept, spec string
+		var tid, tslug, tname, u, fn, em, ph, role, srole, dept, spec string
 		var active bool
 		var ca time.Time
-		if err := rows.Scan(&uid, &u, &fn, &em, &ph, &role, &srole, &dept, &spec, &active, &ca); err != nil {
+		if err := rows.Scan(&uid, &tid, &tslug, &tname, &u, &fn, &em, &ph, &role, &srole, &dept, &spec, &active, &ca); err != nil {
 			continue
 		}
 		out = append(out, map[string]any{
-			"id": uid, "username": u, "full_name": fn, "email": em, "phone": ph,
+			"id": uid, "tenant_id": tid, "tenant_slug": tslug, "tenant_name": tname,
+			"username": u, "full_name": fn, "email": em, "phone": ph,
 			"role": role, "sub_role": srole, "department": dept, "specialization": spec, "active": active, "created_at": ca,
 		})
 	}
@@ -501,8 +672,8 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targetRole := strings.TrimSpace(in.Role)
-	// Server-side privilege escalation guard
-	if !CanAssignRole(actor.Role, targetRole) {
+	// Server-side privilege escalation guard (includes dept-scoped managers)
+	if !canManageTargetRole(actor.Role, targetRole) {
 		platform.WriteError(w, http.StatusForbidden, "not permitted to assign role "+targetRole)
 		return
 	}
@@ -574,19 +745,22 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var targetUsername, currentRole string
-	err = s.pool.QueryRow(r.Context(), `
-		SELECT username, role FROM user_accounts WHERE tenant_id = $1::uuid AND id = $2
-	`, actor.TenantID, uid).Scan(&targetUsername, &currentRole)
+	targetTenant := actor.TenantID
+	if actor.Role == "SuperAdmin" {
+		err = s.pool.QueryRow(r.Context(), `SELECT tenant_id::text, username, role FROM user_accounts WHERE id = $1`, uid).Scan(&targetTenant, &targetUsername, &currentRole)
+	} else {
+		err = s.pool.QueryRow(r.Context(), `SELECT username, role FROM user_accounts WHERE tenant_id = $1::uuid AND id = $2`, actor.TenantID, uid).Scan(&targetUsername, &currentRole)
+	}
 	if err != nil {
 		platform.WriteError(w, http.StatusNotFound, "user not found")
 		return
 	}
 	// Server-side privilege escalation guard on target & requested role
-	if !CanAssignRole(actor.Role, currentRole) {
+	if !canManageTargetRole(actor.Role, currentRole) {
 		platform.WriteError(w, http.StatusForbidden, "not permitted to modify a "+currentRole+" account")
 		return
 	}
-	if in.Role != nil && !CanAssignRole(actor.Role, strings.TrimSpace(*in.Role)) {
+	if in.Role != nil && !canManageTargetRole(actor.Role, strings.TrimSpace(*in.Role)) {
 		platform.WriteError(w, http.StatusForbidden, "not permitted to assign role "+strings.TrimSpace(*in.Role))
 		return
 	}
@@ -600,8 +774,8 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 			platform.WriteError(w, http.StatusInternalServerError, "could not hash password")
 			return
 		}
-		_, _ = s.pool.Exec(r.Context(), `UPDATE user_accounts SET password_hash = $3, updated_at = NOW() WHERE tenant_id = $1::uuid AND id = $2`, actor.TenantID, uid, string(hash))
-		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, actor.TenantID, targetUsername)
+		_, _ = s.pool.Exec(r.Context(), `UPDATE user_accounts SET password_hash = $3, updated_at = NOW() WHERE tenant_id = $1::uuid AND id = $2`, targetTenant, uid, string(hash))
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, targetTenant, targetUsername)
 	}
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE user_accounts
@@ -615,13 +789,13 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 		    active         = COALESCE($9, active),
 		    updated_at     = NOW()
 		WHERE tenant_id = $1::uuid AND id = $2
-	`, actor.TenantID, uid, in.FullName, in.Email, in.Phone, in.Role, in.Department, in.Specialization, in.Active, in.SubRole)
+	`, targetTenant, uid, in.FullName, in.Email, in.Phone, in.Role, in.Department, in.Specialization, in.Active, in.SubRole)
 	if err != nil {
 		platform.WriteError(w, http.StatusBadRequest, "invalid role or update failed")
 		return
 	}
 	if in.Active != nil && !*in.Active {
-		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, actor.TenantID, targetUsername)
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM auth_sessions WHERE tenant_id = $1::uuid AND username = $2`, targetTenant, targetUsername)
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{"id": uid, "username": targetUsername, "updated": true})
 }
