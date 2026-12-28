@@ -16,7 +16,7 @@ const APPS = [
   { id: "hospitalops", label: "Assets & Ops", Icon: Wrench },
   { id: "kiosk", label: "Lobby Kiosk", Icon: TabletSmartphone },
   { id: "incidents", label: "NABH Safety", Icon: ShieldAlert },
-  { id: "tariffs", label: "Tariff Master", Icon: LayoutGrid },
+  { id: "opsplus", label: "Command Plus", Icon: LayoutGrid },
 ];
 
 export function AppSwitcher({ onNavigate }) {
