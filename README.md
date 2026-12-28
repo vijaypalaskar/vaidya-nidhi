@@ -2,7 +2,7 @@
 
 A Dockerized, offline-first, multi-tenant healthcare SaaS platform modeled on the architecture and engineering conventions of [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva) — ready for development and live hospital demos in **Chhatrapati Sambhajinagar** (seeded with **Endoworld Hospital** and **Khandagle Hospital & Maternity**).
 
-> **Current live baseline (`v16` — 18 Specialty Packs, 12 Ops Plus Modules & Department-Wise 30-Role Login):** **94 PostgreSQL tables** (`v1`–`v16`, **92 RLS tenant-scoped tables**, **`strict_rls: true`**) · **18 built-in Specialty Packs** (incl. Neurology/Stroke, Maternity WHO Partograph, Endocrinology, Dermatology, ENT Audiogram, Gastro/Endoscopy, Pulmonology PFT, Urology IPSS) · **12 Hospital Command Center Plus modules** (MGPS/O₂, Mortuary/MCCD, HICC/HAI, On-Call Board, Porter Dispatch, RFQ 3-Quote, Statutory License Vault, SBAR Handover, CRM, NPS/Review Booster, PMJAY/Charity, Ambulance Fleet) · **ICD-10/11 + SNOMED-CT lookup**, **16-rule CDSS**, **NABH Audit Dossier PDF**, **TCP/HL7 Analyzer Bridge (`tools/analyzer-bridge/`)**, and **Department-Wise Quick Demo Login (all 30 seeded roles + 100+ `sub_role` presets)** · **7/7 Go test packages PASS**.
+> **Current live baseline (`v17` — Fully Responsive Web UI, Polished 3-in-1 Flutter Mobile Apps & Client Proposal Docs):** **94 PostgreSQL tables** (`v1`–`v16`, **92 RLS tenant-scoped tables**, **`strict_rls: true`**) · **Responsive Web UI across `390px` mobile browser, `768px` tablet & `1280px+` desktop** · **18 built-in Specialty Packs** · **12 Hospital Command Center Plus modules** · **Polished Flutter Mobile Apps (Consumer, Doctor, Field Ops)** · **StratEdge Algo Client Docs (`client-docs/Vaidya_Nidhi_Client_Proposal.pptx` & `Vaidya_Nidhi_Client_Quotation.pdf`)** · **7/7 Go test packages PASS**.
 
 For full architecture diagrams, RLS schema tables, RBAC matrix, API contracts, hybrid AI BYOK strategy, specialty pack specs, and remaining production-hardening items, see the master engineering reference: **[developer_technical_documentation_vaidya_nidhi.md](developer_technical_documentation_vaidya_nidhi.md)**.
 
@@ -108,6 +108,13 @@ Add to any hospital website (e.g. `https://endoworldhospital.com`):
 <script src="http://localhost:8090/widgets/vaidya-report-widget.js" data-hospital="endoworld"></script>
 <button data-vaidya-reports>Patient Report Portal</button>
 ```
+
+## Client Proposal & Quotation Docs
+
+Branded **StratEdge Algo** client deliverables modeled on `kasliwal-poorva`:
+- **`client-docs/Vaidya_Nidhi_Client_Proposal.pptx`** — 15-slide widescreen 16:9 executive proposal deck
+- **`client-docs/Vaidya_Nidhi_Client_Quotation.pdf`** — 4-page print-ready A4 quotation, cloud cost breakdown, Palash/Akhil comparison & sign-off sheet
+- **`client-docs/generate_client_docs.py`** — Reproducible generator script (`reportlab` + `python-pptx`, editable pricing/client header constants)
 
 ## Verification
 

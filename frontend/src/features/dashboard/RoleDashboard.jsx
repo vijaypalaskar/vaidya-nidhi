@@ -45,10 +45,12 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
 
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div className="card between" style={{ flexWrap: "wrap", gap: 10, padding: "14px 18px" }}>
-        <div>
-          <h3 style={{ margin: 0 }}>Welcome, {session.full_name}</h3>
-          <div className="muted" style={{ fontSize: 12.5 }}>{session.sub_role || role}{session.department ? ` · ${session.department}` : ""} · {session.tenant_name}</div>
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "14px 16px" }}>
+        <div className="between" style={{ gap: 8 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>Welcome, {session.full_name}</h3>
+            <div className="muted" style={{ fontSize: 12.5 }}>{session.sub_role || role}{session.department ? ` · ${session.department}` : ""} · {session.tenant_name}</div>
+          </div>
         </div>
         <DateRangeBar period={range.period} from={range.from} to={range.to} onChange={setRange} />
       </div>

@@ -93,16 +93,16 @@ export function HrExtrasPages({ section = "history", session, notify }) {
       <div className="grid" style={{ gap: 16 }}>
         <div className="card">
           <h3>Plan Weekly Duty / Shift Roster</h3>
-          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/hr/roster", { method: "POST", body: JSON.stringify({ ...rForm, employee_id: Number(rForm.employee_id) }) }); notify("Shift planned"); load(); }} className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-            <select className="input" style={{ width: 220 }} required value={rForm.employee_id} onChange={(e) => setRForm({ ...rForm, employee_id: e.target.value })}>
+          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/hr/roster", { method: "POST", body: JSON.stringify({ ...rForm, employee_id: Number(rForm.employee_id) }) }); notify("Shift planned"); load(); }} className="form-bar mt-2">
+            <select className="input" required value={rForm.employee_id} onChange={(e) => setRForm({ ...rForm, employee_id: e.target.value })}>
               <option value="">Select staff...</option>
               {employees.map((em) => <option key={em.id} value={em.id}>{em.full_name} ({em.payroll_unit})</option>)}
             </select>
-            <input className="input" type="date" style={{ width: "auto" }} value={rForm.roster_date} onChange={(e) => setRForm({ ...rForm, roster_date: e.target.value })} />
-            <select className="input" style={{ width: "auto" }} value={rForm.shift_name} onChange={(e) => setRForm({ ...rForm, shift_name: e.target.value })}>
+            <input className="input" type="date" value={rForm.roster_date} onChange={(e) => setRForm({ ...rForm, roster_date: e.target.value })} />
+            <select className="input" value={rForm.shift_name} onChange={(e) => setRForm({ ...rForm, shift_name: e.target.value })}>
               <option>Morning</option><option>Evening</option><option>Night</option><option>WeekOff</option><option>Holiday</option>
             </select>
-            <input className="input" style={{ width: 180 }} placeholder="Ward / Note" value={rForm.notes} onChange={(e) => setRForm({ ...rForm, notes: e.target.value })} />
+            <input className="input" placeholder="Ward / Note" value={rForm.notes} onChange={(e) => setRForm({ ...rForm, notes: e.target.value })} />
             <button className="btn btn-primary" type="submit">Assign Shift</button>
           </form>
         </div>
@@ -124,10 +124,10 @@ export function HrExtrasPages({ section = "history", session, notify }) {
       <div className="grid" style={{ gap: 16 }}>
         <div className="card">
           <h3>Holiday & Festival Calendar</h3>
-          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/hr/holidays", { method: "POST", body: JSON.stringify(hForm) }); notify("Holiday added"); setHForm({ holiday_date: "", name: "", holiday_type: "Festival" }); load(); }} className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-            <input className="input" type="date" required style={{ width: "auto" }} value={hForm.holiday_date} onChange={(e) => setHForm({ ...hForm, holiday_date: e.target.value })} />
-            <input className="input" required style={{ width: 220 }} placeholder="Holiday Name (e.g. Gudi Padwa)" value={hForm.name} onChange={(e) => setHForm({ ...hForm, name: e.target.value })} />
-            <select className="input" style={{ width: "auto" }} value={hForm.holiday_type} onChange={(e) => setHForm({ ...hForm, holiday_type: e.target.value })}><option>Public</option><option>Festival</option><option>Hospital</option></select>
+          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/hr/holidays", { method: "POST", body: JSON.stringify(hForm) }); notify("Holiday added"); setHForm({ holiday_date: "", name: "", holiday_type: "Festival" }); load(); }} className="form-bar mt-2">
+            <input className="input" type="date" required value={hForm.holiday_date} onChange={(e) => setHForm({ ...hForm, holiday_date: e.target.value })} />
+            <input className="input" required placeholder="Holiday Name (e.g. Gudi Padwa)" value={hForm.name} onChange={(e) => setHForm({ ...hForm, name: e.target.value })} />
+            <select className="input" value={hForm.holiday_type} onChange={(e) => setHForm({ ...hForm, holiday_type: e.target.value })}><option>Public</option><option>Festival</option><option>Hospital</option></select>
             <button className="btn btn-primary" type="submit">+ Add Holiday</button>
           </form>
         </div>

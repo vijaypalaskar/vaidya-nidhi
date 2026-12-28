@@ -24,12 +24,12 @@ export function ModuleExtrasPages({ mode = "wastage", notify }) {
             <div><h3>Daily Wastage & Spoilage Log</h3><div className="muted" style={{ fontSize: 12.5 }}>Track leftover food or spoiled groceries (Total logged loss: ₹{loss.toLocaleString("en-IN")})</div></div>
             <button type="button" className="btn" onClick={() => downloadFile("/api/ops/canteen/excel.xlsx", "canteen-report.xlsx")}>⬇ Export Excel (.xlsx)</button>
           </div>
-          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/ops/canteen/wastage", { method: "POST", body: JSON.stringify({ ...wForm, quantity: Number(wForm.quantity), est_loss_inr: Number(wForm.est_loss_inr) }) }); notify("Wastage logged"); setWForm({ ...wForm, item_name: "" }); load(); }} className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-            <input className="input" required style={{ width: 200 }} placeholder="Item (e.g. Dal / Tomatoes)" value={wForm.item_name} onChange={(e) => setWForm({ ...wForm, item_name: e.target.value })} />
-            <input className="input" type="number" step="0.5" style={{ width: 80 }} value={wForm.quantity} onChange={(e) => setWForm({ ...wForm, quantity: e.target.value })} />
-            <select className="input" style={{ width: "auto" }} value={wForm.unit} onChange={(e) => setWForm({ ...wForm, unit: e.target.value })}><option>kg</option><option>ltr</option><option>plates</option></select>
-            <input className="input" type="number" style={{ width: 110 }} placeholder="Est. Loss ₹" value={wForm.est_loss_inr} onChange={(e) => setWForm({ ...wForm, est_loss_inr: e.target.value })} />
-            <select className="input" style={{ width: "auto" }} value={wForm.reason} onChange={(e) => setWForm({ ...wForm, reason: e.target.value })}><option>Leftover</option><option>Spoilage</option><option>Expired</option></select>
+          <form onSubmit={async (e) => { e.preventDefault(); await request("/api/ops/canteen/wastage", { method: "POST", body: JSON.stringify({ ...wForm, quantity: Number(wForm.quantity), est_loss_inr: Number(wForm.est_loss_inr) }) }); notify("Wastage logged"); setWForm({ ...wForm, item_name: "" }); load(); }} className="form-bar mt-2">
+            <input className="input" required placeholder="Item (e.g. Dal / Tomatoes)" value={wForm.item_name} onChange={(e) => setWForm({ ...wForm, item_name: e.target.value })} />
+            <input className="input" type="number" step="0.5" placeholder="Qty" value={wForm.quantity} onChange={(e) => setWForm({ ...wForm, quantity: e.target.value })} />
+            <select className="input" value={wForm.unit} onChange={(e) => setWForm({ ...wForm, unit: e.target.value })}><option>kg</option><option>ltr</option><option>plates</option></select>
+            <input className="input" type="number" placeholder="Est. Loss ₹" value={wForm.est_loss_inr} onChange={(e) => setWForm({ ...wForm, est_loss_inr: e.target.value })} />
+            <select className="input" value={wForm.reason} onChange={(e) => setWForm({ ...wForm, reason: e.target.value })}><option>Leftover</option><option>Spoilage</option><option>Expired</option></select>
             <button className="btn btn-primary" type="submit">+ Log Wastage</button>
           </form>
         </div>
@@ -50,11 +50,11 @@ export function ModuleExtrasPages({ mode = "wastage", notify }) {
     <div className="grid" style={{ gap: 16 }}>
       <div className="card">
         <h3>Pharmacy Short-Book (Reorder Wish-List)</h3>
-        <form onSubmit={async (e) => { e.preventDefault(); await request("/api/pharmacy/short-book", { method: "POST", body: JSON.stringify({ ...sForm, requested_qty: Number(sForm.requested_qty) }) }); notify("Added to Short-Book"); setSForm({ drug_name: "", generic_name: "", requested_qty: 20, priority: "Normal", notes: "" }); load(); }} className="row mt-2" style={{ gap: 8, flexWrap: "wrap" }}>
-          <input className="input" required style={{ width: 220 }} placeholder="Medicine Name" value={sForm.drug_name} onChange={(e) => setSForm({ ...sForm, drug_name: e.target.value })} />
-          <input className="input" style={{ width: 160 }} placeholder="Generic / Salt" value={sForm.generic_name} onChange={(e) => setSForm({ ...sForm, generic_name: e.target.value })} />
-          <input className="input" type="number" style={{ width: 80 }} value={sForm.requested_qty} onChange={(e) => setSForm({ ...sForm, requested_qty: e.target.value })} />
-          <select className="input" style={{ width: "auto" }} value={sForm.priority} onChange={(e) => setSForm({ ...sForm, priority: e.target.value })}><option>Low</option><option>Normal</option><option>Urgent</option></select>
+        <form onSubmit={async (e) => { e.preventDefault(); await request("/api/pharmacy/short-book", { method: "POST", body: JSON.stringify({ ...sForm, requested_qty: Number(sForm.requested_qty) }) }); notify("Added to Short-Book"); setSForm({ drug_name: "", generic_name: "", requested_qty: 20, priority: "Normal", notes: "" }); load(); }} className="form-bar mt-2">
+          <input className="input" required placeholder="Medicine Name" value={sForm.drug_name} onChange={(e) => setSForm({ ...sForm, drug_name: e.target.value })} />
+          <input className="input" placeholder="Generic / Salt" value={sForm.generic_name} onChange={(e) => setSForm({ ...sForm, generic_name: e.target.value })} />
+          <input className="input" type="number" placeholder="Qty" value={sForm.requested_qty} onChange={(e) => setSForm({ ...sForm, requested_qty: e.target.value })} />
+          <select className="input" value={sForm.priority} onChange={(e) => setSForm({ ...sForm, priority: e.target.value })}><option>Low</option><option>Normal</option><option>Urgent</option></select>
           <button className="btn btn-primary" type="submit">+ Add to Short-Book</button>
         </form>
       </div>

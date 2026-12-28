@@ -72,6 +72,12 @@ class _DoctorHomeState extends State<_DoctorHome> {
     FcmService.initAndRegister(api: widget.api, token: widget.session.token, appFlavor: 'doctor');
   }
 
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     try {
       final data = await widget.api.get('/api/mobile/doctor/summary', token: widget.session.token);
@@ -127,31 +133,44 @@ class _DoctorHomeState extends State<_DoctorHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.session.fullName),
+        title: Text(widget.session.fullName, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-          IconButton(onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
+          IconButton(tooltip: 'Switch theme', onPressed: AppTheme.toggle, icon: const Icon(Icons.brightness_6_outlined)),
+          IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh)),
+          IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: 1.5,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              children: [
-                _kpi('OPD Waiting', '${_summary['opd_waiting'] ?? 0}', Icons.queue),
-                _kpi('IPD Ward Rounds', '${_summary['ipd_rounds'] ?? 0}', Icons.bed),
-                _kpi('Scheduled OT', '${_summary['scheduled_ot'] ?? 0}', Icons.medical_services),
-                _kpi('Pending Lab Approvals', '${_summary['pending_approvals'] ?? 0}', Icons.biotech),
-              ],
-            ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 600 ? 4 : 2;
+                  return GridView.builder(
+                    itemCount: 4,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      mainAxisExtent: 108,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                    ),
+                    itemBuilder: (_, i) {
+                      final items = [
+                        ('OPD Waiting', '${_summary['opd_waiting'] ?? 0}', Icons.queue),
+                        ('IPD Ward Rounds', '${_summary['ipd_rounds'] ?? 0}', Icons.bed),
+                        ('Scheduled OT', '${_summary['scheduled_ot'] ?? 0}', Icons.medical_services),
+                        ('Lab Approvals', '${_summary['pending_approvals'] ?? 0}', Icons.biotech),
+                      ];
+                      return _kpi(items[i].$1, items[i].$2, items[i].$3);
+                    },
+                  );
+                },
+              ),
             const SizedBox(height: 12),
             Card(
               child: ListTile(
@@ -220,13 +239,15 @@ class _DoctorHomeState extends State<_DoctorHome> {
                   ),
                 ),
             ],
-          ],
+              ],
+            ),
         ),
       ),
     );
   }
 
   Widget _kpi(String label, String val, IconData icon) => Card(
+        margin: EdgeInsets.zero,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -235,8 +256,9 @@ class _DoctorHomeState extends State<_DoctorHome> {
             children: [
               Icon(icon, color: AppTheme.teal, size: 20),
               const SizedBox(height: 6),
-              Text(val, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              Text(label, style: const TextStyle(fontSize: 11)),
+              Text(val, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 2),
+              Text(label, style: const TextStyle(fontSize: 11.5), maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
           ),
         ),

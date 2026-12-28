@@ -11,35 +11,39 @@ const PRESETS = [
 
 export function DateRangeBar({ period = "all", from = "", to = "", onChange }) {
   return (
-    <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-      {PRESETS.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          className={`btn ${period === p.id && !from && !to ? "btn-primary" : ""}`}
-          style={{ padding: "4px 10px", fontSize: 12 }}
-          onClick={() => onChange({ period: p.id, from: "", to: "" })}
-        >
-          {p.label}
-        </button>
-      ))}
-      <input
-        type="date"
-        className="input"
-        style={{ width: "auto", padding: "3px 8px", fontSize: 12 }}
-        value={from}
-        onChange={(e) => onChange({ period: "custom", from: e.target.value, to })}
-        title="From date"
-      />
-      <span className="muted" style={{ fontSize: 12 }}>to</span>
-      <input
-        type="date"
-        className="input"
-        style={{ width: "auto", padding: "3px 8px", fontSize: 12 }}
-        value={to}
-        onChange={(e) => onChange({ period: "custom", from, to: e.target.value })}
-        title="To date"
-      />
+    <div className="date-range-bar">
+      <div className="date-range-presets">
+        {PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`btn ${period === p.id && !from && !to ? "btn-primary" : ""}`}
+            style={{ padding: "4px 10px", fontSize: 12 }}
+            onClick={() => onChange({ period: p.id, from: "", to: "" })}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="date-range-custom">
+        <input
+          type="date"
+          className="input"
+          style={{ width: "auto", minWidth: 0, padding: "4px 8px", fontSize: 12 }}
+          value={from}
+          onChange={(e) => onChange({ period: "custom", from: e.target.value, to })}
+          title="From date"
+        />
+        <span className="muted" style={{ fontSize: 12 }}>to</span>
+        <input
+          type="date"
+          className="input"
+          style={{ width: "auto", minWidth: 0, padding: "4px 8px", fontSize: 12 }}
+          value={to}
+          onChange={(e) => onChange({ period: "custom", from, to: e.target.value })}
+          title="To date"
+        />
+      </div>
     </div>
   );
 }

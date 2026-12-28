@@ -207,8 +207,8 @@ export function UsersPage({ users, session, onRefresh, notify }) {
           <>
         <div className="between">
           <div className="row" style={{ flex: 1 }}>
-            <input className="input" style={{ maxWidth: 260 }} placeholder="Search name, username, dept..." value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select className="input" style={{ maxWidth: 190 }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <input className="input" style={{ flex: "1 1 180px", maxWidth: "100%", minWidth: 0 }} placeholder="Search name, username, dept..." value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select className="input" style={{ flex: "1 1 140px", maxWidth: "100%", minWidth: 0 }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
               <option value="">All Roles</option>
               {ALL_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>

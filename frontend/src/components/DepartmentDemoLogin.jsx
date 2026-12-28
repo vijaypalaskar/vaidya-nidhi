@@ -99,7 +99,7 @@ export function DepartmentDemoLogin({ onQuickLogin }) {
           Quick Demo Access · 30 Roles by Department
         </span>
       </div>
-      <div className="row" style={{ gap: 4, flexWrap: "wrap", marginBottom: 10 }}>
+      <div className="demo-dept-tabs">
         {DEPT_ROLES.map((d) => (
           <button
             key={d.dept}
@@ -112,7 +112,7 @@ export function DepartmentDemoLogin({ onQuickLogin }) {
           </button>
         ))}
       </div>
-      <div className="grid grid-2" style={{ gap: 6 }}>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 6 }}>
         {current.roles.map((r) => (
           <button
             key={r.user}

@@ -33,8 +33,9 @@ class _FieldOpsAppState extends State<FieldOpsApp> {
         home: _session == null
             ? SharedLoginScreen(
                 appTitle: 'Vaidya Nidhi — Field Ops',
-                subtitle: 'Role-Adaptive: guard.ewh | hk.ewh | canteen.ewh | phleb.ewh',
+                subtitle: 'Role-Adaptive Mobile Workspace for On-Floor Staff',
                 defaultUsername: 'guard.ewh',
+                demoUsers: const ['guard.ewh', 'hk.ewh', 'canteen.ewh', 'phleb.ewh'],
                 api: _api,
                 onSignedIn: (s) => setState(() => _session = s),
               )
@@ -100,6 +101,22 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
   }
 
   Future<void> _triggerSOS() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Trigger Code Violet SOS?'),
+        content: const Text('This will immediately alert Hospital Security & Admin teams.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send SOS Alert'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
     await widget.api.post('/api/mobile/field/sos', {'location': 'Main Gate / Casualty', 'notes': 'Code Violet triggered'}, token: widget.session.token);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: AppTheme.danger, content: Text('CODE VIOLET SOS dispatched to Security & Admin!')));
@@ -166,31 +183,76 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
       roleActions.addAll([
         _actionTile('Home-Collection Sample Barcode Scan', Icons.biotech, () => _logEvent('HomeSampleScan', 'CIDCO N-5', 'EDTA tube scanned')),
       ]);
+    } else {
+      roleActions.addAll([
+        _actionTile('Shift Check-In Log', Icons.schedule, () => _logEvent('ShiftCheckIn', 'Main Hospital', 'Checked in via Field Ops')),
+        _actionTile('Safety / Maintenance Alert', Icons.build_outlined, () => _logEvent('OpsNote', 'Ward Area', 'General field update logged')),
+      ]);
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('$role Ops'),
+        title: Text('$role Ops', overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(onPressed: AppTheme.toggle, tooltip: 'Switch theme', icon: const Icon(Icons.brightness_6_outlined)),
           IconButton(onPressed: _syncOffline, tooltip: 'Sync Offline Queue', icon: const Icon(Icons.cloud_upload_outlined)),
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-          IconButton(onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
+          IconButton(onPressed: _load, tooltip: 'Refresh', icon: const Icon(Icons.refresh)),
+          IconButton(onPressed: widget.onSignOut, tooltip: 'Sign out', icon: const Icon(Icons.logout)),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(child: ListTile(leading: const Icon(Icons.person_pin, color: AppTheme.teal), title: Text(widget.session.fullName), subtitle: Text('Adaptive UI Role: $role · ${widget.session.tenantName}'))),
-            const SizedBox(height: 8),
-            ...roleActions,
-            const SizedBox(height: 16),
-            const Text('Recent Field Events', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            for (final ev in _events)
-              Card(child: ListTile(title: Text(ev['category']?.toString() ?? ''), subtitle: Text('${ev['location']} · ${ev['notes']}'), trailing: Text(ev['status']?.toString() ?? ''))),
-          ],
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppTheme.slate, AppTheme.teal],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: Colors.white.withValues(alpha: 0.16),
+                      child: const Icon(Icons.person_pin, color: Colors.white),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.session.fullName, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Text('$role · ${widget.session.tenantName}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ...roleActions,
+              const SizedBox(height: 16),
+              const Text('Recent Field Events', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 6),
+              if (_events.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No recent field events yet. Tap any quick action above to log an update.'),
+                  ),
+                ),
+              for (final ev in _events)
+                Card(child: ListTile(title: Text(ev['category']?.toString() ?? ''), subtitle: Text('${ev['location']} · ${ev['notes']}'), trailing: Text(ev['status']?.toString() ?? ''))),
+            ],
+          ),
         ),
       ),
     );
