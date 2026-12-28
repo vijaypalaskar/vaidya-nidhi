@@ -1,6 +1,6 @@
 # Vaidya Nidhi — Developer Technical Documentation
 
-**Version:** 2.1 (`v19`–`v21`: 3 Licensing Models, Code Red Fire Safety, Onboarding Guide, Pure SaaS SuperAdmin, Synced Mobile UI & Branded Client Docs)  
+**Version:** 2.2 (`v19`–`v22`: Editable Catalog Licensing Defaults, Synced 1-Click Onboarding, Clean Names, Separate Client Quotations & Synced Mobile Apps)  
 **Last Updated:** 2026-12-28  
 **Reference Architecture:** [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva)  
 **Demo Region:** Chhatrapati Sambhajinagar, Maharashtra (`endoworld`, `khandagle`, `apexcare`, `medstore`, `siddharth`, `caremed`, `citylife`, `leasemed`)
@@ -108,6 +108,7 @@ Migrations run automatically and transactionally on API startup, recorded in `sc
 | `v18` | `v19_pharmacy_plans_paid_addons_broadcast` | `saas_plans.plan_category` (`hospital` / `pharmacy`), `PharmacyLite` (`₹2,999/mo`) & `PharmacyPro` (`₹4,999/mo`), relaxed `tenants_plan_check` & `saas_subscriptions_plan_name_check`, paid/free specialty add-on columns (`billing_mode`, `amount_inr`, `payment_status`, `payment_id`), seeded `medstore` / `medstore.admin` |
 | `v19` | `v19_onetime_license_and_tenant_settings` | `saas_subscriptions` One-Time Perpetual License + Annual AMC columns (`license_type`, `one_time_fee_paise`, `amc_annual_paise`, `amc_valid_until`); RLS-protected `tenant_settings` JSONB vault (seeded defaults for `endoworld` & `medstore`) |
 | `v20` | `v20_lease_onetime_demos_fire_onboarding` | Added `'Lease'` to `saas_subscriptions_license_type_check` (`lease_monthly_paise`, `lease_deposit_paise`, `lease_start_date`, `lease_end_date`, `lease_lockin_months`, `lease_note`); seeded 4 demo tenants/logins (`siddharth.admin`, `caremed.admin`, `citylife.admin`, `leasemed.admin`); RLS-protected `fire_alarms`, `fire_equipment`, `fire_drills`, and `onboarding_step_overrides` (+ sample equipment & drill seeds) |
+| `v21` | `v22_catalog_licensing_defaults_and_clean_names` | Added editable default `one_time_inr`, `amc_annual_inr`, `lease_monthly_inr`, `lease_deposit_inr` to `saas_plans` across all 5 plans; cleaned demo parenthetical tags from `tenants.name` and `user_accounts.full_name`; `POST /api/tenants` now auto-provisions `saas_subscriptions` + `tenant_settings` synced from `saas_plans`; `/api/session` returns `plan_name` & `license_type` for subtle dashboard pill badges |
 
 **How True RLS Isolation Works (`strict_rls: true`):**  
 The API connects migrations using the owner pool (`DATABASE_URL`), while runtime HTTP handlers execute on the dedicated non-superuser pool (`APP_DATABASE_URL` → `vaidya_app`, `NOBYPASSRLS`). Every tenant-scoped handler executes inside `platform.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error { ... })`, which issues:
@@ -200,19 +201,14 @@ See [.env.example](file:///c:/Users/strat/projects/vaidya-nidhi/.env.example) fo
 
 ---
 
-## 10. Verification Log (2026-12-28 — `v21`)
+## 10. Verification Log (2026-12-28 — `v22` / `v23`)
 
-- **Backend Build & Tests:** `go vet ./...`, **7/7 Go test packages PASS** (`auth`, `clinical`, `finance`, `hospitalops`, `notifications`, `operations`, `platform`), and distroless `go build` → **PASS**.
-- **Frontend Build:** `vite build` → **2,299 modules transformed, 0 errors**, clean History API routing (`/superadmin`, `/superadmin/plans`, `/plans`, `/settings`, `/fire_safety`, `/onboarding` — all **HTTP 200**, zero `#`).
-- **Flutter Mobile Apps (`mobile/vaidya_nidhi_app/`):** `flutter analyze` → **0 errors / 0 warnings** (SDK `material.dart` deprecation infos only); `flutter test` → **5/5 PASS**. Synced `fire_safety_sheet.dart` (`FireSafetyBanner` + Code Red trigger/acknowledge/clear), `MySpaceTab` live License & Onboarding card, and `demoAccounts` chips (`siddharth.admin`, `citylife.admin`, `caremed.admin`, `leasemed.admin`).
-- **Live Stack Health (`GET /api/healthz?details=1`):** `database: ok`, `strict_rls: true`, `redis: ok`, `orthanc: true`, `fcm: true`.
-- **Live API E2E (`v19`–`v20`):**
-  - `GET /api/superadmin/overview`: **8 tenants** cleanly separated (`saas_mrr: ₹71,999`, `onetime: 2 / ₹4,25,000 / AMC ₹57,000`, `lease: 2 / ₹21,500/mo / Dep ₹60,000`).
-  - All 4 new demo logins + `tenant-config` verified (`siddharth.admin`, `caremed.admin`, `citylife.admin`, `leasemed.admin`).
-  - Fire Safety Alarm (`Code Red`) trigger → acknowledge → clear verified (`active: 0 → 1 → 0`).
-  - Onboarding Guide auto-detection verified (`endoworld`: `8/9`, `88%`; `medstore`: `3/7`, `42%`).
-- **Live Browser E2E (`http://localhost:8090`):** **0 JS console errors** — verified pure SaaS `SuperAdmin` sidebar, `One-Time Perpetual + AMC` & `Lease / Rent` cards + 3-model comparison table, `Pharmacy Partner` & `Hospital Mode` settings, live pulsing red `CODE RED FIRE ALARM` banner, and `Onboarding Guide`.
-- **Branded Client Docs (`client-docs/`):** Regenerated via `python:3.12-slim` + `DejaVuSans`: PDF (`4` pages, `137 KB`), DOCX (`77 KB`), PPTX (`17` slides, `860 KB` w/ real `v19`/`v20` UI screenshots).
+- **Backend Build & Tests:** `go vet ./...`, **7/7 Go test packages PASS**, distroless `go build` → **PASS**.
+- **Frontend Build:** `vite build` → **2,299 modules transformed, 0 errors**.
+- **Flutter Mobile Apps (`mobile/vaidya_nidhi_app/`):** `flutter analyze` → **0 errors / 0 warnings**; `flutter test` → **5/5 PASS** (synced `api_client.dart` `planName`/`licenseType`, `MySpaceTab` live Plan Catalog bottom sheet, clean welcome header & pill badges in `main_doctor.dart` / `main_field_ops.dart`).
+- **Live Stack & API E2E:** `strict_rls: true`; all 5 `saas_plans` return `one_time_inr`, `amc_annual_inr`, `lease_monthly_inr`, `lease_deposit_inr`; clean `/api/session` names verified for `siddharth.admin` (`Siddharth Hospital Admin`) & `citylife.admin` (`CityLife Hospital Admin`); `POST /api/tenants` auto-sync verified with `OneTime` hospital (`₹2,50,000` + `₹36,000/yr` AMC, `100/120` caps).
+- **Live Browser E2E:** **0 JS console errors** — verified clean welcome headers + subtle pill badges, synced `1-Click Hospital / Store Onboarding`, and `Plans & Pricing` `Edit Fees & Limits` modal.
+- **Client Deliverables (`client-docs/`):** Generated **5 separate client PDFs + 5 DOCXs** (`client-docs/quotations/`), **17-slide PPTX**, and **Chhatrapati Sambhajinagar Prospects Playbook** (`CSN_Hospital_Prospects_Playbook.md` & `.csv`).
 
 ---
 

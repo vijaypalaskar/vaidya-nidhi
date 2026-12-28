@@ -1,0 +1,27 @@
+Tier,Hospital Name,Area / Location,Profile,Recommended Plan,Demo Login,Status,Notes
+Warm Lead,Endoworld Hospital,Chikalthana Opp Airport,100-Bed Multi-Specialty & Mother-Child,Enterprise,endoworld/endo.admin,Quotation Ready,Quotation_01_Endoworld_Hospital.pdf
+Warm Lead,Khandagale Hospital & Maternity,Confirm Exact Address,20-50 Bed Multi-Specialty & Maternity,Pro,apexcare/apex.admin,Quotation Ready,Quotation_02_Khandagale_Hospital.pdf
+Warm Lead,Sai Nursing Home,Akashwani Rd / Bhanudas Nagar,Laparoscopy & Infertility Nursing Home,Starter,khandagle/khandagle.admin,Quotation Ready,Quotation_03_Sai_Nursing_Home.pdf
+Warm Lead,[Medical Store Name],Chhatrapati Sambhajinagar,Standalone Chemist / Retail Shop,PharmacyLite,leasemed/leasemed.admin,Quotation Ready,Quotation_04_Medical_Store.pdf
+Warm Lead,[Pharmacy Name],Chhatrapati Sambhajinagar,Hospital-Attached / Multi-Counter Pharmacy,PharmacyPro,medstore/medstore.admin,Quotation Ready,Quotation_05_Pharmacy.pdf
+Tier A,AIMS Hospital & Trauma Center,"N-11, CIDCO, Jalgaon Rd",Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Asian Citicare Superspeciality Hospital,"Motiwala Square, Jalna Rd",Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Ajanta Superspeciality Hospital,Chhatrapati Sambhajinagar,Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Apex Superspeciality Hospital,"Opp SFS School, Jalna Rd",Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Apple Hospital,Chhatrapati Sambhajinagar,Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Life Multispeciality Hospital,Chhatrapati Sambhajinagar,Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,Saideep Healthcare & Research Pvt. Ltd.,Chhatrapati Sambhajinagar,Multi-Specialty (MJPJAY),Pro,apexcare/apex.admin,To Contact,
+Tier A,JJ Plus Hospitals,"Opp District Court, Jalna Rd","ICU, NICU, Cardiology & Ortho",Enterprise,endoworld/endo.admin,To Contact,
+Tier A,Manik Hospital and Research Centre,"Shivneri Nagar, Garkheda",Multi-Specialty,Enterprise,endoworld/endo.admin,To Contact,
+Tier A,The Pacific Hospital,Chhatrapati Sambhajinagar,"Neurosurgery, ENT & Ortho (MJPJAY)",Pro,apexcare/apex.admin,To Contact,
+Tier B,Aarogyam Women & Children Care Hospital,Chhatrapati Sambhajinagar,Maternity & Pediatrics,Starter,khandagle/khandagle.admin,To Contact,Pitch NICU & Vaccine WA
+Tier B,Dama Maternity & Nursing Home,Chhatrapati Sambhajinagar,"Obstetrics, Gynec & Infertility",Starter,khandagle/khandagle.admin,To Contact,Pitch IVF/ART Act Pack
+Tier B,Dr. Runwal's Hridayam Heart Care Centre,Chhatrapati Sambhajinagar,Cardiology,Pro,apexcare/apex.admin,To Contact,Pitch Cath Lab & ECG/Echo
+Tier B,Bembde Hospital,Chhatrapati Sambhajinagar,Plastic Surgery & Multi-Specialty,Pro,apexcare/apex.admin,To Contact,
+Tier B,Saoji Multispeciality Hospital,Chhatrapati Sambhajinagar,NABH Multi-Specialty,Starter,khandagle/khandagle.admin,To Contact,
+Tier B,Immicare Multispeciality Hospital,Chhatrapati Sambhajinagar,NABH Multi-Specialty,Starter,khandagle/khandagle.admin,To Contact,
+Tier C,Kamalnayan Bajaj Hospital,"Satara Parisar, Beed Bypass",NABH/NABL Tertiary Care,Enterprise,endoworld/endo.admin,Long Cycle,Pitch pilot dept first
+Tier C,United CIIGMA Hospitals / CARE,Jalna Rd,~300 Beds Corporate,Enterprise,endoworld/endo.admin,Long Cycle,
+Tier C,Medicover Hospitals,"N-6, CIDCO",Corporate Chain,Enterprise,endoworld/endo.admin,Long Cycle,
+Tier C,Dhoot Hospital,Chhatrapati Sambhajinagar,Tertiary Care,Enterprise,endoworld/endo.admin,Long Cycle,
+Tier C,MGM Medical College and Hospital,"N-6, CIDCO, Jalna Rd",Teaching Hospital,Enterprise,endoworld/endo.admin,Long Cycle,
