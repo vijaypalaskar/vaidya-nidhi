@@ -1,9 +1,9 @@
 # Vaidya Nidhi — Developer Technical Documentation
 
-**Version:** 2.0 (Phase 2 — Security Hardening, Hospital Ops, Checklists, Partner Mode & Mobile Polish)  
+**Version:** 2.1 (`v19`–`v21`: 3 Licensing Models, Code Red Fire Safety, Onboarding Guide, Pure SaaS SuperAdmin, Synced Mobile UI & Branded Client Docs)  
 **Last Updated:** 2026-12-28  
 **Reference Architecture:** [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva)  
-**Demo Region:** Chhatrapati Sambhajinagar, Maharashtra (`endoworld`, `khandagle`)
+**Demo Region:** Chhatrapati Sambhajinagar, Maharashtra (`endoworld`, `khandagle`, `apexcare`, `medstore`, `siddharth`, `caremed`, `citylife`, `leasemed`)
 
 ---
 
@@ -104,6 +104,10 @@ Migrations run automatically and transactionally on API startup, recorded in `sc
 | `v14` | `subroles_history_roster_holidays_revisions_wastage_shortbook_audit` | `sub_role` on `user_accounts`/`staff_employees`, `shift_roster`, `hospital_holidays`, `salary_revisions`, `canteen_wastage`, `pharmacy_short_book`, `audit_logs` + `NULLIF`-safe RLS & `vaidya_app` grants; `excelize/v2` multi-sheet `.xlsx` engine; `?period=&from=&to=` history filters; `recharts` analytics & notification bell APIs; all 29 active demo logins linked in `staff_employees` (41 total) with 3 months of payroll/attendance history |
 | `v15` | `v15_enterprise_parity_tariffs_incidents_branding_saas` | `hospital_tariffs` (Self/TPA/MJPJAY rate cards & surgery packages), `quality_incidents` (NABH/NABL incident & CAPA register), `hospital_branding` (logo/GSTIN/NABH/color letterhead), `saas_subscriptions` (MRR/plan quotas/feature flags) + `NULLIF`-safe RLS & `vaidya_app` grants; FHIR R4 Bundle export, CDSS drug-drug interaction checker, public Lobby Kiosk check-in; Deep Slate collapsible sidebar + `lucide-react` icons + 9-dot App Switcher + Split-Screen Login Hero + Patient 360° drawer |
 | `v16` | `v16_complete_hospital_os_12_ops_tables` | 12 enterprise hospital ops tables (`mgps_logs`, `mortuary_register`, `hai_surveillance`, `oncall_roster`, `porter_tasks`, `purchase_rfqs`, `hospital_licenses`, `sbar_handovers`, `crm_campaigns`, `patient_feedback`, `charity_cases`, `fleet_vehicles`) + RLS & `vaidya_app`; 18 built-in specialty packs (`10 → 18`); ICD-10/11 + SNOMED-CT terminology lookup, 16-rule CDSS, NABH Audit Dossier PDF, standalone Go TCP/HL7 `tools/analyzer-bridge/main.go`, department-wise 30-role Quick Demo Login, and 100+ `sub_role` presets across all 12 departments |
+| `v17` | `v19_plans_requests_impersonation` | `saas_plans` (editable `Starter`/`Pro`/`Enterprise`), `specialty_pack_requests`, `subscription_payments` + RLS; `auth_sessions.orig_*` impersonation tracking; seeded `apexcare` (`apex.admin`, Pro) and `khandagle.admin` (Starter) |
+| `v18` | `v19_pharmacy_plans_paid_addons_broadcast` | `saas_plans.plan_category` (`hospital` / `pharmacy`), `PharmacyLite` (`₹2,999/mo`) & `PharmacyPro` (`₹4,999/mo`), relaxed `tenants_plan_check` & `saas_subscriptions_plan_name_check`, paid/free specialty add-on columns (`billing_mode`, `amount_inr`, `payment_status`, `payment_id`), seeded `medstore` / `medstore.admin` |
+| `v19` | `v19_onetime_license_and_tenant_settings` | `saas_subscriptions` One-Time Perpetual License + Annual AMC columns (`license_type`, `one_time_fee_paise`, `amc_annual_paise`, `amc_valid_until`); RLS-protected `tenant_settings` JSONB vault (seeded defaults for `endoworld` & `medstore`) |
+| `v20` | `v20_lease_onetime_demos_fire_onboarding` | Added `'Lease'` to `saas_subscriptions_license_type_check` (`lease_monthly_paise`, `lease_deposit_paise`, `lease_start_date`, `lease_end_date`, `lease_lockin_months`, `lease_note`); seeded 4 demo tenants/logins (`siddharth.admin`, `caremed.admin`, `citylife.admin`, `leasemed.admin`); RLS-protected `fire_alarms`, `fire_equipment`, `fire_drills`, and `onboarding_step_overrides` (+ sample equipment & drill seeds) |
 
 **How True RLS Isolation Works (`strict_rls: true`):**  
 The API connects migrations using the owner pool (`DATABASE_URL`), while runtime HTTP handlers execute on the dedicated non-superuser pool (`APP_DATABASE_URL` → `vaidya_app`, `NOBYPASSRLS`). Every tenant-scoped handler executes inside `platform.WithTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error { ... })`, which issues:
@@ -151,6 +155,9 @@ The `NULLIF`-safe policy ensures rows are only visible when `tenant_id = NULLIF(
 - **Vault & Providers:** `GET/POST /api/files`, `GET /api/files/{id}/download`, `DELETE /api/files/{id}`, `GET /api/settings/providers`, `PUT /api/settings/providers/{provider}`
 - **AI & PDFs:** `POST /api/ai/soap-from-voice`, `POST /api/ai/discharge-summary`, `POST /api/ai/clinical-ask`, `GET /api/ai/usage`, `POST /api/ai/test-connection`, `GET /api/pdf/invoice/{id}`, `GET /api/pdf/prescription/{id}`, `GET /api/pdf/discharge/{id}`, `GET /api/pdf/sample/{kind}`
 - **Specialties:** `GET /api/specialties/packs`, `GET/POST /api/specialties/{pack}/records`, `GET /api/specialties/pathology/trend-pdf`, `GET /api/specialties/ivf/art-form-pdf`, `POST /api/specialties/pediatrics/vaccine-remind`
+- **Plans, Licensing & SuperAdmin (`v19`–`v20`):** `GET /api/plans/catalog`, `PUT /api/superadmin/plans/{plan_key}`, `GET /api/plans/my-usage`, `POST /api/billing/subscription/create-order`, `POST /api/billing/subscription/verify`, `GET /api/superadmin/subscription-payments`, `GET/POST /api/specialties/requests`, `PATCH /api/specialties/requests/{id}`, `POST /api/specialties/requests/{id}/pay`, `POST /api/superadmin/tenants/{tenant_id}/status`, `POST /api/superadmin/broadcast`, `GET /api/superadmin/overview`, `PUT /api/superadmin/subscriptions/{tenant_id}` (`Subscription` | `OneTime` | `Lease`)
+- **Impersonation & Settings:** `POST /api/auth/impersonate/{id}`, `POST /api/auth/stop-impersonation`, `GET/PUT /api/settings/tenant-config`, `GET /api/users?tenant_id=all` (SuperAdmin cross-tenant; unit-scoped for `Pharmacist`/`StoreManager`/`CanteenStaff`/`LabTech`/`Radiologist`)
+- **Fire Safety Alarm (Code Red) & Onboarding Guide (`v20`):** `GET /api/ops/fire-safety/summary`, `POST /api/ops/fire-safety/alarms`, `PATCH /api/ops/fire-safety/alarms/{id}` (`Acknowledged` | `Cleared`), `POST /api/ops/fire-safety/equipment`, `PATCH/DELETE /api/ops/fire-safety/equipment/{id}`, `POST /api/ops/fire-safety/drills`, `GET /api/onboarding/guide`, `POST /api/onboarding/guide/{step_key}`
 - **Mobile & Webhooks:** `GET /api/mobile/consumer/locker`, `GET /api/mobile/consumer/hospital/{slug}`, `GET /api/mobile/doctor/summary`, `GET /api/mobile/field/tasks`, `POST /api/mobile/field/events`, `POST /api/mobile/field/sos`, `POST /api/mobile/devices`, `GET/POST /api/webhooks/whatsapp`
 
 ---
@@ -193,14 +200,19 @@ See [.env.example](file:///c:/Users/strat/projects/vaidya-nidhi/.env.example) fo
 
 ---
 
-## 10. Verification Log (2026-12-27)
+## 10. Verification Log (2026-12-28 — `v21`)
 
-- **Backend Build:** `go vet ./...`, `go test ./...` (`auth`, `notifications`, `platform`), and `go build` → **PASS**.
-- **Frontend Build:** `vite build` → **57 modules transformed, 0 errors**.
-- **Static Check:** **0 broken relative imports** across all 31 `frontend/src/` files; all 10 specialty pack components verified.
-- **Live Stack Health (`GET /api/healthz?details=1`):** `{"database":"ok","fcm":true,"orthanc":true,"redis":"ok","service":"vaidya-nidhi-api","status":"ok"}`.
-- **Smoke Suite (`scripts/smoke-e2e.ps1`):** **14/14 PASS**.
-- **Authenticated API Checks (`endo.admin`):** `/api/ai/usage` (`200`), `/api/ai/test-connection` (`200`), `/api/specialties/pathology/trend-pdf` (`200`), `/api/specialties/ivf/art-form-pdf` (`200`), `/api/pdf/invoice/1` (`200`), `/api/files` (`200`).
+- **Backend Build & Tests:** `go vet ./...`, **7/7 Go test packages PASS** (`auth`, `clinical`, `finance`, `hospitalops`, `notifications`, `operations`, `platform`), and distroless `go build` → **PASS**.
+- **Frontend Build:** `vite build` → **2,299 modules transformed, 0 errors**, clean History API routing (`/superadmin`, `/superadmin/plans`, `/plans`, `/settings`, `/fire_safety`, `/onboarding` — all **HTTP 200**, zero `#`).
+- **Flutter Mobile Apps (`mobile/vaidya_nidhi_app/`):** `flutter analyze` → **0 errors / 0 warnings** (SDK `material.dart` deprecation infos only); `flutter test` → **5/5 PASS**. Synced `fire_safety_sheet.dart` (`FireSafetyBanner` + Code Red trigger/acknowledge/clear), `MySpaceTab` live License & Onboarding card, and `demoAccounts` chips (`siddharth.admin`, `citylife.admin`, `caremed.admin`, `leasemed.admin`).
+- **Live Stack Health (`GET /api/healthz?details=1`):** `database: ok`, `strict_rls: true`, `redis: ok`, `orthanc: true`, `fcm: true`.
+- **Live API E2E (`v19`–`v20`):**
+  - `GET /api/superadmin/overview`: **8 tenants** cleanly separated (`saas_mrr: ₹71,999`, `onetime: 2 / ₹4,25,000 / AMC ₹57,000`, `lease: 2 / ₹21,500/mo / Dep ₹60,000`).
+  - All 4 new demo logins + `tenant-config` verified (`siddharth.admin`, `caremed.admin`, `citylife.admin`, `leasemed.admin`).
+  - Fire Safety Alarm (`Code Red`) trigger → acknowledge → clear verified (`active: 0 → 1 → 0`).
+  - Onboarding Guide auto-detection verified (`endoworld`: `8/9`, `88%`; `medstore`: `3/7`, `42%`).
+- **Live Browser E2E (`http://localhost:8090`):** **0 JS console errors** — verified pure SaaS `SuperAdmin` sidebar, `One-Time Perpetual + AMC` & `Lease / Rent` cards + 3-model comparison table, `Pharmacy Partner` & `Hospital Mode` settings, live pulsing red `CODE RED FIRE ALARM` banner, and `Onboarding Guide`.
+- **Branded Client Docs (`client-docs/`):** Regenerated via `python:3.12-slim` + `DejaVuSans`: PDF (`4` pages, `137 KB`), DOCX (`77 KB`), PPTX (`17` slides, `860 KB` w/ real `v19`/`v20` UI screenshots).
 
 ---
 
