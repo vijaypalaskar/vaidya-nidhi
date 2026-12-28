@@ -156,6 +156,7 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) toggleSpecialty(w http.ResponseWriter, r *http.Request) {
+	id := auth.IdentityFromContext(r.Context())
 	tid := r.PathValue("id")
 	var in struct {
 		PackKey string `json:"pack_key"`
@@ -163,6 +164,23 @@ func (h *handler) toggleSpecialty(w http.ResponseWriter, r *http.Request) {
 	}
 	if !platform.DecodeJSON(w, r, 8<<10, &in) {
 		return
+	}
+	// Enforce plan specialty cap for non-SuperAdmin tenants when enabling a new pack
+	if in.Enabled && id.Role != "SuperAdmin" {
+		var maxSpecs int
+		var curEnabled int64
+		_ = h.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(p.max_specialties, 3)
+			FROM tenants t
+			LEFT JOIN saas_subscriptions s ON s.tenant_id = t.id
+			LEFT JOIN saas_plans p ON p.plan_key = COALESCE(s.plan_name, t.plan, 'Starter')
+			WHERE t.id = $1::uuid
+		`, tid).Scan(&maxSpecs)
+		_ = h.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM tenant_specialties WHERE tenant_id=$1::uuid AND enabled=TRUE AND pack_key <> $2`, tid, in.PackKey).Scan(&curEnabled)
+		if maxSpecs > 0 && int(curEnabled) >= maxSpecs {
+			platform.WriteError(w, http.StatusPaymentRequired, fmt.Sprintf("Plan specialty limit reached (%d/%d). Request SuperAdmin approval or upgrade plan.", curEnabled, maxSpecs))
+			return
+		}
 	}
 	if _, err := h.Pool.Exec(r.Context(), `
 		INSERT INTO tenant_specialties (tenant_id, pack_key, enabled, updated_at)

@@ -297,6 +297,109 @@ func (h *handler) analyticsDashboard(w http.ResponseWriter, r *http.Request) {
 			"canteen_orders":   cOrders,
 			"opd_visits":       opdCount,
 		}
+
+		// 13. v19 Extended Role-Specific Analytics (NO hospital revenue leaked to non-finance roles!)
+		opdTrend := make([]map[string]any, 0)
+		if rows, err := tx.Query(r.Context(), `
+			SELECT visit_date::text, COUNT(*) FROM opd_visits
+			WHERE tenant_id=$1::uuid AND visit_date >= CURRENT_DATE - 6
+			GROUP BY visit_date ORDER BY visit_date ASC
+		`, id.TenantID); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var dt string
+				var cnt int64
+				if rows.Scan(&dt, &cnt) == nil {
+					opdTrend = append(opdTrend, map[string]any{"day": dt[5:], "visits": cnt})
+				}
+			}
+		}
+		out["opd_daily_trend"] = opdTrend
+
+		opdStatus := make([]map[string]any, 0)
+		if rows, err := tx.Query(r.Context(), `SELECT status, COUNT(*) FROM opd_visits WHERE tenant_id=$1::uuid GROUP BY status ORDER BY 2 DESC`, id.TenantID); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var st string
+				var cnt int64
+				if rows.Scan(&st, &cnt) == nil {
+					opdStatus = append(opdStatus, map[string]any{"name": st, "value": cnt})
+				}
+			}
+		}
+		out["opd_by_status"] = opdStatus
+
+		fieldCats := make([]map[string]any, 0)
+		if rows, err := tx.Query(r.Context(), `SELECT category, COUNT(*) FROM field_ops_events WHERE tenant_id=$1::uuid GROUP BY category ORDER BY 2 DESC LIMIT 8`, id.TenantID); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var cat string
+				var cnt int64
+				if rows.Scan(&cat, &cnt) == nil {
+					fieldCats = append(fieldCats, map[string]any{"name": cat, "value": cnt})
+				}
+			}
+		}
+		out["field_events_by_category"] = fieldCats
+
+		diagStatus := make([]map[string]any, 0)
+		if rows, err := tx.Query(r.Context(), `SELECT status, COUNT(*) FROM diagnostic_orders WHERE tenant_id=$1::uuid GROUP BY status ORDER BY 2 DESC`, id.TenantID); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var st string
+				var cnt int64
+				if rows.Scan(&st, &cnt) == nil {
+					diagStatus = append(diagStatus, map[string]any{"name": st, "value": cnt})
+				}
+			}
+		}
+		out["diagnostics_by_status"] = diagStatus
+
+		licStatus := make([]map[string]any, 0)
+		if rows, err := tx.Query(r.Context(), `SELECT status, COUNT(*) FROM hospital_licenses WHERE tenant_id=$1::uuid GROUP BY status`, id.TenantID); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var st string
+				var cnt int64
+				if rows.Scan(&st, &cnt) == nil {
+					licStatus = append(licStatus, map[string]any{"name": st, "value": cnt})
+				}
+			}
+		}
+		out["licenses_by_status"] = licStatus
+
+		var pendingLeaves, openIncidents, shortBookPending, activePorters, activeSOS, wastageLoss, pendingSpecReq, specialDiets int64
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM staff_leaves WHERE tenant_id=$1::uuid AND status='Pending'`, id.TenantID).Scan(&pendingLeaves)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM quality_incidents WHERE tenant_id=$1::uuid AND status <> 'Closed'`, id.TenantID).Scan(&openIncidents)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM pharmacy_short_book WHERE tenant_id=$1::uuid AND status='Open'`, id.TenantID).Scan(&shortBookPending)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM porter_tasks WHERE tenant_id=$1::uuid AND status <> 'Completed'`, id.TenantID).Scan(&activePorters)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM field_ops_events WHERE tenant_id=$1::uuid AND category='CodeVioletSOS' AND status='Active'`, id.TenantID).Scan(&activeSOS)
+		_ = tx.QueryRow(r.Context(), `SELECT COALESCE(SUM(est_loss_inr),0)::bigint FROM canteen_wastage WHERE tenant_id=$1::uuid`, id.TenantID).Scan(&wastageLoss)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM specialty_pack_requests WHERE tenant_id=$1::uuid AND status='Pending'`, id.TenantID).Scan(&pendingSpecReq)
+		_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM canteen_orders WHERE tenant_id=$1::uuid AND diet_type <> '' AND diet_type <> 'Normal'`, id.TenantID).Scan(&specialDiets)
+		out["ops_counts"] = map[string]any{
+			"pending_leaves":        pendingLeaves,
+			"open_incidents":        openIncidents,
+			"shortbook_pending":     shortBookPending,
+			"active_porters":        activePorters,
+			"active_sos":            activeSOS,
+			"wastage_loss_inr":      wastageLoss,
+			"pending_spec_requests": pendingSpecReq,
+			"special_diets":         specialDiets,
+		}
+
+		// Referring GP personal referral summary
+		if id.Role == "ReferringGP" {
+			var gpTotal, gpWaiting, gpDone int64
+			_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM opd_visits WHERE tenant_id=$1::uuid`, id.TenantID).Scan(&gpTotal)
+			_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM opd_visits WHERE tenant_id=$1::uuid AND status='Waiting'`, id.TenantID).Scan(&gpWaiting)
+			_ = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM opd_visits WHERE tenant_id=$1::uuid AND status='Completed'`, id.TenantID).Scan(&gpDone)
+			out["gp_summary"] = map[string]any{
+				"total_referred": gpTotal,
+				"waiting":        gpWaiting,
+				"completed":      gpDone,
+			}
+		}
 		return nil
 	})
 	platform.WriteJSON(w, http.StatusOK, out)

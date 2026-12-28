@@ -1,130 +1,195 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 const DEPT_ROLES = [
   {
+    dept: "SaaS Plans",
+    roles: [
+      { label: "Enterprise Admin", roleKey: "HospitalAdmin", sub: "Endoworld · All 18 Packs", slug: "endoworld", user: "endo.admin" },
+      { label: "Pro Admin", roleKey: "HospitalAdmin", sub: "Apex Care · 10 Packs", slug: "apexcare", user: "apex.admin" },
+      { label: "Starter Admin", roleKey: "HospitalAdmin", sub: "Khandagle · 3 Packs", slug: "khandagle", user: "khandagle.admin" },
+      { label: "Medical Store Admin", roleKey: "Pharmacist", sub: "Pharmacy Plan Demo", slug: "medstore", user: "medstore.admin" },
+      { label: "Super Admin", roleKey: "SuperAdmin", sub: "Platform Owner", slug: "platform", user: "super.admin" },
+    ],
+  },
+  {
     dept: "Leadership",
     roles: [
-      { label: "Hospital Admin", sub: "Director", slug: "endoworld", user: "endo.admin" },
-      { label: "Super Admin", sub: "Platform Owner", slug: "platform", user: "super.admin" },
-      { label: "Med. Superintendent", sub: "Clinical Head", slug: "endoworld", user: "medsup.ewh" },
+      { label: "Hospital Admin", roleKey: "HospitalAdmin", sub: "Director", slug: "endoworld", user: "endo.admin" },
+      { label: "Super Admin", roleKey: "SuperAdmin", sub: "Platform Owner", slug: "platform", user: "super.admin" },
+      { label: "Med. Superintendent", roleKey: "MedicalSuperintendent", sub: "Clinical Head", slug: "endoworld", user: "medsup.ewh" },
     ],
   },
   {
     dept: "Doctors & OT",
     roles: [
-      { label: "Senior Consultant", sub: "Cardiology", slug: "endoworld", user: "dr.deshmukh" },
-      { label: "RMO / Asst Doc", sub: "Emergency", slug: "endoworld", user: "rmo.ewh" },
-      { label: "Anesthetist", sub: "OT & ICU", slug: "endoworld", user: "anesth.ewh" },
-      { label: "Physiotherapist", sub: "Rehab", slug: "endoworld", user: "physio.ewh" },
+      { label: "Doctor", roleKey: "Doctor", sub: "Senior Consultant · Cardiology", slug: "endoworld", user: "dr.deshmukh" },
+      { label: "Assistant Doctor", roleKey: "AssistantDoctor", sub: "RMO · Emergency", slug: "endoworld", user: "rmo.ewh" },
+      { label: "Anesthetist", roleKey: "Anesthetist", sub: "OT & ICU", slug: "endoworld", user: "anesth.ewh" },
+      { label: "Physiotherapist", roleKey: "Physiotherapist", sub: "Rehab", slug: "endoworld", user: "physio.ewh" },
     ],
   },
   {
     dept: "Nursing",
     roles: [
-      { label: "Matron (Head)", sub: "Nursing Admin", slug: "endoworld", user: "matron.ewh" },
-      { label: "ICU Sister", sub: "Critical Care", slug: "endoworld", user: "nurse.ewh" },
+      { label: "Nursing Head", roleKey: "NursingHead", sub: "Matron / Admin", slug: "endoworld", user: "matron.ewh" },
+      { label: "Nurse", roleKey: "Nurse", sub: "ICU Sister", slug: "endoworld", user: "nurse.ewh" },
     ],
   },
   {
     dept: "Pathology",
     roles: [
-      { label: "Pathology / Lab", sub: "Chief Pathologist", slug: "endoworld", user: "lab.ewh" },
-      { label: "Phlebotomist", sub: "Sample Pickup", slug: "endoworld", user: "phleb.ewh" },
+      { label: "Lab Tech", roleKey: "LabTech", sub: "Chief Pathologist", slug: "endoworld", user: "lab.ewh" },
+      { label: "Phlebotomist", roleKey: "Phlebotomist", sub: "Sample Pickup", slug: "endoworld", user: "phleb.ewh" },
     ],
   },
   {
     dept: "Radiology",
     roles: [
-      { label: "Radiologist", sub: "MD Radiology", slug: "endoworld", user: "radio.ewh" },
+      { label: "Radiologist", roleKey: "Radiologist", sub: "MD Radiology", slug: "endoworld", user: "radio.ewh" },
     ],
   },
   {
     dept: "Pharmacy",
     roles: [
-      { label: "Chief Pharmacist", sub: "Medical Store", slug: "endoworld", user: "pharma.ewh" },
-      { label: "Store Manager", sub: "Central Store", slug: "endoworld", user: "store.ewh" },
+      { label: "Pharmacist", roleKey: "Pharmacist", sub: "Chief Medical Store", slug: "endoworld", user: "pharma.ewh" },
+      { label: "Store Manager", roleKey: "StoreManager", sub: "Central Store", slug: "endoworld", user: "store.ewh" },
     ],
   },
   {
     dept: "Canteen",
     roles: [
-      { label: "Canteen Manager", sub: "Kitchen & P&L", slug: "endoworld", user: "canteen.ewh" },
-      { label: "Dietitian", sub: "Ward Diet Rules", slug: "endoworld", user: "diet.ewh" },
+      { label: "Canteen Staff", roleKey: "CanteenStaff", sub: "Manager & Kitchen P&L", slug: "endoworld", user: "canteen.ewh" },
+      { label: "Dietitian", roleKey: "Dietitian", sub: "Ward Diet Rules", slug: "endoworld", user: "diet.ewh" },
     ],
   },
   {
     dept: "Front & Billing",
     roles: [
-      { label: "Front Desk", sub: "OPD & Queue", slug: "endoworld", user: "frontdesk.ewh" },
-      { label: "Billing Exec", sub: "Invoices", slug: "endoworld", user: "billing.ewh" },
-      { label: "Cashier", sub: "Shift Drawer", slug: "endoworld", user: "cashier.ewh" },
-      { label: "TPA / MJPJAY", sub: "Cashless Desk", slug: "endoworld", user: "tpa.ewh" },
+      { label: "Reception", roleKey: "Reception", sub: "OPD & Smart Queue", slug: "endoworld", user: "frontdesk.ewh" },
+      { label: "Billing", roleKey: "Billing", sub: "Invoices & Claims", slug: "endoworld", user: "billing.ewh" },
+      { label: "Cashier", roleKey: "Cashier", sub: "Shift Drawer", slug: "endoworld", user: "cashier.ewh" },
+      { label: "TPA Desk", roleKey: "TPADesk", sub: "Cashless & MJPJAY", slug: "endoworld", user: "tpa.ewh" },
     ],
   },
   {
     dept: "HR & Accounts",
     roles: [
-      { label: "HR Manager", sub: "Payroll & Bio", slug: "endoworld", user: "hr.ewh" },
-      { label: "Accountant", sub: "Tally & Ledger", slug: "endoworld", user: "acct.ewh" },
-      { label: "MRD Officer", sub: "Medical Records", slug: "endoworld", user: "mrd.ewh" },
+      { label: "HR", roleKey: "HR", sub: "Payroll & Biometric", slug: "endoworld", user: "hr.ewh" },
+      { label: "Accountant", roleKey: "Accountant", sub: "Tally & Ledger", slug: "endoworld", user: "acct.ewh" },
+      { label: "MRD", roleKey: "MRD", sub: "Medical Records", slug: "endoworld", user: "mrd.ewh" },
     ],
   },
   {
     dept: "Facility & Ops",
     roles: [
-      { label: "Biomedical Eng.", sub: "AMC & MGPS", slug: "endoworld", user: "biomed.ewh" },
-      { label: "Security", sub: "Gate & SOS", slug: "endoworld", user: "guard.ewh" },
-      { label: "Housekeeping", sub: "Cleaning & BMW", slug: "endoworld", user: "hk.ewh" },
-      { label: "Ambulance", sub: "Driver / EMT", slug: "endoworld", user: "amb.ewh" },
+      { label: "Biomedical Engineer", roleKey: "BiomedicalEngineer", sub: "AMC & MGPS", slug: "endoworld", user: "biomed.ewh" },
+      { label: "Security", roleKey: "Security", sub: "Gate & SOS", slug: "endoworld", user: "guard.ewh" },
+      { label: "Housekeeping", roleKey: "Housekeeping", sub: "Cleaning & BMW", slug: "endoworld", user: "hk.ewh" },
+      { label: "AmbulanceDriver", roleKey: "AmbulanceDriver", sub: "Driver / EMT", slug: "endoworld", user: "amb.ewh" },
     ],
   },
   {
     dept: "Patient & GP",
     roles: [
-      { label: "Patient", sub: "Health Locker", slug: "endoworld", user: "patient.demo" },
-      { label: "Family", sub: "Caregiver", slug: "endoworld", user: "family.demo" },
-      { label: "Referring GP", sub: "External Clinic", slug: "endoworld", user: "gp.ewh" },
+      { label: "Patient", roleKey: "Patient", sub: "Health Locker", slug: "endoworld", user: "patient.demo" },
+      { label: "Family", roleKey: "Family", sub: "Caregiver", slug: "endoworld", user: "family.demo" },
+      { label: "ReferringGP", roleKey: "ReferringGP", sub: "External Clinic", slug: "endoworld", user: "gp.ewh" },
     ],
   },
 ];
 
 export function DepartmentDemoLogin({ onQuickLogin }) {
-  const [activeDept, setActiveDept] = useState("Leadership");
-  const current = DEPT_ROLES.find((d) => d.dept === activeDept) || DEPT_ROLES[0];
+  const [activeDept, setActiveDept] = useState("All");
+  const [query, setQuery] = useState("");
+
+  const allUnique = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const d of DEPT_ROLES) {
+      for (const r of d.roles) {
+        const key = `${r.slug}:${r.user}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({ ...r, dept: d.dept });
+        }
+      }
+    }
+    return out;
+  }, []);
+
+  const visibleRoles = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q) {
+      return allUnique.filter((r) =>
+        `${r.label} ${r.roleKey} ${r.sub} ${r.user} ${r.slug} ${r.dept}`.toLowerCase().includes(q)
+      );
+    }
+    if (activeDept === "All") return allUnique;
+    return (DEPT_ROLES.find((d) => d.dept === activeDept)?.roles || []);
+  }, [activeDept, query, allUnique]);
 
   return (
     <div className="mt-3" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
       <div className="between" style={{ marginBottom: 8 }}>
-        <span className="muted" style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-          Quick Demo Access · 30 Roles by Department
+        <span className="muted" style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          Quick Demo Access · {allUnique.length} Accounts (Starter / Pro / Enterprise)
         </span>
       </div>
-      <div className="demo-dept-tabs">
-        {DEPT_ROLES.map((d) => (
+      <input
+        className="input"
+        style={{ padding: "6px 10px", fontSize: 12, marginBottom: 8 }}
+        placeholder="Search role, dept or username (e.g. Phlebotomist, Doctor, Ambulance, Starter)..."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {!query.trim() && (
+        <div className="demo-dept-tabs">
           <button
-            key={d.dept}
             type="button"
-            className={`btn ${activeDept === d.dept ? "btn-primary" : ""}`}
-            style={{ fontSize: 11, padding: "3px 8px", borderRadius: 999 }}
-            onClick={() => setActiveDept(d.dept)}
+            className={`btn ${activeDept === "All" ? "btn-primary" : ""}`}
+            style={{ fontSize: 10.8, padding: "3px 8px", borderRadius: 999 }}
+            onClick={() => setActiveDept("All")}
           >
-            {d.dept}
+            All ({allUnique.length})
           </button>
-        ))}
-      </div>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 6 }}>
-        {current.roles.map((r) => (
+          {DEPT_ROLES.map((d) => (
+            <button
+              key={d.dept}
+              type="button"
+              className={`btn ${activeDept === d.dept ? "btn-primary" : ""}`}
+              style={{ fontSize: 10.8, padding: "3px 8px", borderRadius: 999 }}
+              onClick={() => setActiveDept(d.dept)}
+            >
+              {d.dept}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        className="grid"
+        style={{
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))",
+          gap: 6,
+          maxHeight: activeDept === "All" || query.trim() ? 220 : "none",
+          overflowY: activeDept === "All" || query.trim() ? "auto" : "visible",
+          paddingRight: 2,
+        }}
+      >
+        {visibleRoles.map((r) => (
           <button
-            key={r.user}
+            key={`${r.slug}:${r.user}`}
             type="button"
             className="btn"
             style={{ flexDirection: "column", alignItems: "flex-start", padding: "7px 10px", gap: 1, textAlign: "left" }}
             onClick={() => onQuickLogin(r.slug, r.user)}
           >
-            <strong style={{ fontSize: 12 }}>{r.label}</strong>
-            <span className="muted" style={{ fontSize: 10.5 }}>{r.sub} · {r.user}</span>
+            <strong style={{ fontSize: 11.8 }}>{r.label}</strong>
+            <span className="muted" style={{ fontSize: 10.2 }}>{r.sub} · {r.user}</span>
           </button>
         ))}
+        {visibleRoles.length === 0 && (
+          <div className="muted" style={{ fontSize: 12, padding: 8 }}>No matching demo account found.</div>
+        )}
       </div>
     </div>
   );

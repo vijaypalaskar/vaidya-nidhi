@@ -1834,6 +1834,207 @@ END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
 `,
 	},
+	{
+		version: 17,
+		name:    "v19_plans_specialty_requests_impersonation",
+		sql: `
+-- Editable SaaS plan catalog (single source of truth for UI, caps & upgrade checkout)
+CREATE TABLE IF NOT EXISTS saas_plans (
+    plan_key TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    tagline TEXT NOT NULL DEFAULT '',
+    monthly_inr NUMERIC(12,2) NOT NULL DEFAULT 0,
+    annual_inr NUMERIC(12,2) NOT NULL DEFAULT 0,
+    max_beds INT NOT NULL DEFAULT 30,
+    max_users INT NOT NULL DEFAULT 25,
+    max_specialties INT NOT NULL DEFAULT 3,
+    ai_monthly_quota INT NOT NULL DEFAULT 1000,
+    features JSONB NOT NULL DEFAULT '[]'::jsonb,
+    sort_order INT NOT NULL DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO saas_plans (plan_key, display_name, tagline, monthly_inr, annual_inr, max_beds, max_users, max_specialties, ai_monthly_quota, features, sort_order)
+VALUES
+    ('Starter', 'Starter', 'Clinic & Small Nursing Home', 7500, 75000, 30, 25, 3, 1000,
+     '["OPD, EMR, IPD & Billing","Basic Pharmacy Stock","Attendance Tracking","Patient Health Locker App","3 Specialty Packs Included","1,000 AI Calls / month"]'::jsonb, 1),
+    ('Pro', 'Pro', 'Multi-Specialty Hospital', 14500, 145000, 100, 120, 10, 5000,
+     '["Everything in Starter","Full Pharmacy POS & Canteen Suite","Formula Payroll & Biometric Sync","Core 6 Command Center Plus Modules","All 3 Mobile Apps + Lobby Kiosk","10 Specialty Packs Included","WhatsApp Bot & ABDM/FHIR R4"]'::jsonb, 2),
+    ('Enterprise', 'Enterprise', 'Large & Multi-Branch Hospital Group', 25000, 250000, 9999, 9999, 18, 25000,
+     '["Everything in Pro","Unlimited Beds & Staff Users","All 18 Specialty Packs Unlocked","All 12 Command Center Plus Modules","White-Label Mobile Apps & Domain","Dedicated SLA & Multi-Branch Rollup","25,000+ AI Calls / month (BYOK)"]'::jsonb, 3)
+ON CONFLICT (plan_key) DO NOTHING;
+
+-- Specialty Pack Enable Requests (Hospital Admin requests -> SuperAdmin approves/rejects)
+CREATE TABLE IF NOT EXISTS specialty_pack_requests (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    pack_key TEXT NOT NULL,
+    requested_by TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Approved','Rejected')),
+    admin_note TEXT NOT NULL DEFAULT '',
+    decided_by TEXT NOT NULL DEFAULT '',
+    decided_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Subscription Upgrade Payment History (Razorpay / Sandbox)
+CREATE TABLE IF NOT EXISTS subscription_payments (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    plan_key TEXT NOT NULL,
+    billing_cycle TEXT NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly','annual')),
+    amount_paise BIGINT NOT NULL DEFAULT 0,
+    razorpay_order_id TEXT NOT NULL DEFAULT '',
+    razorpay_payment_id TEXT NOT NULL DEFAULT '',
+    payment_mode TEXT NOT NULL DEFAULT 'Razorpay',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Paid','Failed')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    paid_at TIMESTAMPTZ
+);
+
+-- Track impersonation origin directly on auth_sessions for safe 1-click Return to Admin
+ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS orig_tenant_id UUID;
+ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS orig_username TEXT NOT NULL DEFAULT '';
+ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS orig_role TEXT NOT NULL DEFAULT '';
+ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS orig_full_name TEXT NOT NULL DEFAULT '';
+
+-- Ensure Starter/Pro/Enterprise subscriptions exist for seeded tenants
+INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'Enterprise', 2500000, 9999, 9999, 25000, '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true}'::jsonb
+FROM tenants WHERE slug = 'endoworld'
+ON CONFLICT (tenant_id) DO UPDATE SET plan_name='Enterprise', max_beds=9999, max_users=9999, ai_monthly_quota=25000;
+
+UPDATE tenants SET plan = 'Enterprise' WHERE slug = 'endoworld';
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'Starter', 750000, 30, 25, 1000, '{"canteen":false,"blood_bank":false,"biometric":false,"whatsapp_bot":false,"kiosk":false}'::jsonb
+FROM tenants WHERE slug = 'khandagle'
+ON CONFLICT (tenant_id) DO UPDATE SET plan_name='Starter', mrr_paise=750000, max_beds=30, max_users=25, ai_monthly_quota=1000;
+
+UPDATE tenants SET plan = 'Starter' WHERE slug = 'khandagle';
+
+-- Seed demo Pro hospital (apexcare) for instant 3-plan live demo
+INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, abdm_hip_id, receipt_prefix, plan, tenant_type, status)
+VALUES ('apexcare', 'Apex Care Hospital (Pro Demo)', 'apexcare.local', 'Chhatrapati Sambhajinagar', '#0284C7', '#0F766E', 'IN271000APEX', 'APX', 'Pro', 'hospital', 'Active')
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'Pro', 1450000, 100, 120, 5000, '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true}'::jsonb
+FROM tenants WHERE slug = 'apexcare'
+ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'khandagle.admin', 'Khandagle Hospital Admin (Starter)', 'admin@khandaglehospital.com', '9800000031', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'khandagle'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'apex.admin', 'Apex Care Admin (Pro)', 'admin@apexcare.local', '9800000032', crypt('Vaidya@2026', gen_salt('bf', 10)), 'HospitalAdmin', 'Administration', '', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'apexcare'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+DO $$
+DECLARE
+    tbl TEXT;
+    v17_tbls TEXT[] := ARRAY['specialty_pack_requests','subscription_payments'];
+BEGIN
+    FOREACH tbl IN ARRAY v17_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON saas_plans TO vaidya_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
+	{
+		version: 18,
+		name:    "v19_pharmacy_plans_paid_addons_broadcast",
+		sql: `
+-- Add plan category (hospital vs pharmacy) and per-pack paid/free request columns
+ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS plan_category TEXT NOT NULL DEFAULT 'hospital';
+UPDATE saas_plans SET plan_category = 'hospital' WHERE plan_key IN ('Starter','Pro','Enterprise');
+
+INSERT INTO saas_plans (plan_key, display_name, tagline, monthly_inr, annual_inr, max_beds, max_users, max_specialties, ai_monthly_quota, features, sort_order, plan_category)
+VALUES
+    ('PharmacyLite', 'Medical Store Lite', 'Standalone Pharmacy / Chemist Shop', 2999, 29990, 0, 8, 0, 300,
+     '["FIFO Batch & Expiry Tracking","Fast POS Billing & GST Reports","Rx Order CRUD & Upload","Short-Book Reorder List","Schedule H / H1 / X Register","1-Click Excel & Tally Export"]'::jsonb, 10, 'pharmacy'),
+    ('PharmacyPro', 'Pharmacy Store Pro', 'Multi-Counter / Attached Hospital Medical', 4999, 49990, 0, 25, 0, 1000,
+     '["Everything in Medical Store Lite","Hospital Ward Indent Auto-Sync","Razorpay Route Separate GST Split","Sub-Store Transfers & GRN POs","Staff Attendance & Separate Payroll","WhatsApp Refill & Bill Alerts"]'::jsonb, 11, 'pharmacy')
+ON CONFLICT (plan_key) DO NOTHING;
+
+-- Allow paid or free approval for specific specialty pack requests
+ALTER TABLE specialty_pack_requests ADD COLUMN IF NOT EXISTS billing_mode TEXT NOT NULL DEFAULT 'Free';
+ALTER TABLE specialty_pack_requests ADD COLUMN IF NOT EXISTS amount_inr NUMERIC(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE specialty_pack_requests ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'NA';
+ALTER TABLE specialty_pack_requests ADD COLUMN IF NOT EXISTS payment_id TEXT NOT NULL DEFAULT '';
+
+-- Relax plan CHECK constraints on BOTH tenants & saas_subscriptions BEFORE inserting pharmacy plans
+ALTER TABLE tenants DROP CONSTRAINT IF EXISTS tenants_plan_check;
+ALTER TABLE tenants ADD CONSTRAINT tenants_plan_check CHECK (plan IN ('Starter','Pro','Enterprise','PharmacyLite','PharmacyPro'));
+ALTER TABLE saas_subscriptions DROP CONSTRAINT IF EXISTS saas_subscriptions_plan_name_check;
+ALTER TABLE saas_subscriptions ADD CONSTRAINT saas_subscriptions_plan_name_check CHECK (plan_name IN ('Starter','Pro','Enterprise','PharmacyLite','PharmacyPro'));
+
+-- Seed Pharmacy Demo tenant (medplus.demo) for standalone medical store plan demo
+INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, receipt_prefix, plan, tenant_type, status)
+VALUES ('medstore', 'Shree Ganesh Medical Store (Demo)', 'medstore.local', 'Chhatrapati Sambhajinagar', '#0F766E', '#0284C7', 'SGM', 'PharmacyPro', 'pharmacy_partner', 'Active')
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota, feature_flags)
+SELECT id, 'PharmacyPro', 499900, 0, 25, 1000, '{"canteen":false,"blood_bank":false,"biometric":false,"whatsapp_bot":true,"kiosk":false}'::jsonb
+FROM tenants WHERE slug = 'medstore'
+ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, active, created_by)
+SELECT id, 'medstore.admin', 'Shree Ganesh Medical Admin', 'admin@medstore.local', '9800000033', crypt('Vaidya@2026', gen_salt('bf', 10)), 'Pharmacist', 'Pharmacy', 'B.Pharm', TRUE, 'bootstrap'
+FROM tenants WHERE slug = 'medstore'
+ON CONFLICT (tenant_id, username) DO NOTHING;
+`,
+	},
+	{
+		version: 19,
+		name:    "v19_onetime_license_and_tenant_settings",
+		sql: `
+-- Support One-Time Perpetual License + Annual AMC alongside Monthly/Annual SaaS Subscriptions
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS license_type TEXT NOT NULL DEFAULT 'Subscription';
+ALTER TABLE saas_subscriptions DROP CONSTRAINT IF EXISTS saas_subscriptions_license_type_check;
+ALTER TABLE saas_subscriptions ADD CONSTRAINT saas_subscriptions_license_type_check CHECK (license_type IN ('Subscription','OneTime'));
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS one_time_fee_paise BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS amc_annual_paise BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE saas_subscriptions ADD COLUMN IF NOT EXISTS amc_valid_until DATE;
+
+-- Per-Tenant Settings Vault (adapts for Hospital vs Medical/Pharmacy Store vs Lab Partner)
+CREATE TABLE IF NOT EXISTS tenant_settings (
+    tenant_id UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE tenant_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON tenant_settings;
+CREATE POLICY tenant_isolation ON tenant_settings USING (NULLIF(current_setting('app.tenant_id', true), '') IS NULL OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_settings TO vaidya_app;
+
+-- Default sample One-Time Perpetual license demo flag on endoworld (or keep Enterprise Subscription; leave editable!)
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"EWH","gst_percent":0,"opd_prefix":"OPD","default_consult_fee":500,"thermal_paper":"80mm","payroll_mode":"Separate","require_discharge_checklist":true}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'endoworld'
+ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO tenant_settings (tenant_id, config, updated_by)
+SELECT id, '{"invoice_prefix":"SGM","drug_license_no":"MH-CSN-20B-4410","gstin":"27AAECS1234F1Z5","gst_percent":12,"expiry_alert_days":90,"low_stock_alert_qty":10,"require_rx_schedule_h":true,"thermal_paper":"80mm","home_delivery":true}'::jsonb, 'bootstrap'
+FROM tenants WHERE slug = 'medstore'
+ON CONFLICT (tenant_id) DO NOTHING;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

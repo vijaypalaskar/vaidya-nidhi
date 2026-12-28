@@ -311,15 +311,20 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusForbidden, "SuperAdmin only")
 		return
 	}
-	var totalHospitals, totalPatients, totalUsers int64
-	var totalMRRPaise int64
+	var totalHospitals, totalPatients, totalUsers, oneTimeTenants int64
+	var totalMRRPaise, totalOneTimePaise, totalAMCPaise int64
 	subs := make([]map[string]any, 0)
 	rows, err := h.Pool.Query(r.Context(), `
 		SELECT t.id::text, t.slug, t.name, t.status, t.plan,
+		       COALESCE(t.tenant_type, 'hospital'),
 		       COALESCE(s.plan_name, t.plan), COALESCE(s.mrr_paise, 0),
 		       COALESCE(s.max_beds, 150), COALESCE(s.max_users, 200),
 		       COALESCE(s.ai_monthly_quota, 5000), COALESCE(s.renewal_date::text, ''),
 		       COALESCE(s.feature_flags, '{}'::jsonb),
+		       COALESCE(s.license_type, 'Subscription'),
+		       COALESCE(s.one_time_fee_paise, 0),
+		       COALESCE(s.amc_annual_paise, 0),
+		       COALESCE(s.amc_valid_until::text, ''),
 		       (SELECT COUNT(*) FROM patients p WHERE p.tenant_id = t.id),
 		       (SELECT COUNT(*) FROM user_accounts u WHERE u.tenant_id = t.id)
 		FROM tenants t
@@ -330,18 +335,29 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var tid, slug, name, st, tplan, splan, ren string
-			var mrr, pats, users int64
+			var tid, slug, name, st, tplan, ttype, splan, ren, licType, amcValid string
+			var mrr, otFee, amcFee, pats, users int64
 			var maxB, maxU, aiQ int
 			var flags json.RawMessage
-			if rows.Scan(&tid, &slug, &name, &st, &tplan, &splan, &mrr, &maxB, &maxU, &aiQ, &ren, &flags, &pats, &users) == nil {
+			if rows.Scan(&tid, &slug, &name, &st, &tplan, &ttype, &splan, &mrr, &maxB, &maxU, &aiQ, &ren, &flags, &licType, &otFee, &amcFee, &amcValid, &pats, &users) == nil {
 				totalHospitals++
 				totalPatients += pats
 				totalUsers += users
-				totalMRRPaise += mrr
+				if licType == "OneTime" {
+					oneTimeTenants++
+					totalOneTimePaise += otFee
+					totalAMCPaise += amcFee
+				} else {
+					totalMRRPaise += mrr
+				}
 				subs = append(subs, map[string]any{
 					"tenant_id": tid, "slug": slug, "name": name, "status": st,
+					"tenant_type": ttype,
 					"plan_name": splan, "mrr_inr": float64(mrr) / 100.0,
+					"license_type": licType,
+					"one_time_fee_inr": float64(otFee) / 100.0,
+					"amc_annual_inr": float64(amcFee) / 100.0,
+					"amc_valid_until": amcValid,
 					"max_beds": maxB, "max_users": maxU, "ai_monthly_quota": aiQ,
 					"renewal_date": ren, "feature_flags": flags,
 					"patients": pats, "users": users,
@@ -350,11 +366,14 @@ func (h *handler) superAdminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]any{
-		"total_hospitals": totalHospitals,
-		"total_patients":  totalPatients,
-		"total_users":     totalUsers,
-		"total_mrr_inr":   float64(totalMRRPaise) / 100.0,
-		"subscriptions":   subs,
+		"total_hospitals":   totalHospitals,
+		"total_patients":    totalPatients,
+		"total_users":       totalUsers,
+		"total_mrr_inr":     float64(totalMRRPaise) / 100.0,
+		"onetime_tenants":   oneTimeTenants,
+		"total_onetime_inr": float64(totalOneTimePaise) / 100.0,
+		"total_amc_inr":     float64(totalAMCPaise) / 100.0,
+		"subscriptions":     subs,
 	})
 }
 
@@ -367,7 +386,11 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 	tid := r.PathValue("tenant_id")
 	var in struct {
 		PlanName       string          `json:"plan_name"`
+		LicenseType    string          `json:"license_type"`
 		MRRINR         float64         `json:"mrr_inr"`
+		OneTimeFeeINR  float64         `json:"one_time_fee_inr"`
+		AMCAnnualINR   float64         `json:"amc_annual_inr"`
+		AMCValidUntil  string          `json:"amc_valid_until"`
 		MaxBeds        int             `json:"max_beds"`
 		MaxUsers       int             `json:"max_users"`
 		AIMonthlyQuota int             `json:"ai_monthly_quota"`
@@ -379,19 +402,40 @@ func (h *handler) updateSubscription(w http.ResponseWriter, r *http.Request) {
 	if in.PlanName == "" {
 		in.PlanName = "Pro"
 	}
+	if in.LicenseType != "OneTime" {
+		in.LicenseType = "Subscription"
+	}
+	var amcDate any
+	if strings.TrimSpace(in.AMCValidUntil) != "" {
+		amcDate = strings.TrimSpace(in.AMCValidUntil)
+	}
 	_, err := h.Pool.Exec(r.Context(), `
-		INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota, feature_flags, updated_at)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, COALESCE($7,'{}'::jsonb), NOW())
+		INSERT INTO saas_subscriptions (
+			tenant_id, plan_name, license_type, mrr_paise, one_time_fee_paise, amc_annual_paise, amc_valid_until,
+			max_beds, max_users, ai_monthly_quota, feature_flags, updated_at
+		)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::date, $8, $9, $10, COALESCE($11,'{}'::jsonb), NOW())
 		ON CONFLICT (tenant_id) DO UPDATE SET
-			plan_name=EXCLUDED.plan_name, mrr_paise=EXCLUDED.mrr_paise,
+			plan_name=EXCLUDED.plan_name,
+			license_type=EXCLUDED.license_type,
+			mrr_paise=EXCLUDED.mrr_paise,
+			one_time_fee_paise=EXCLUDED.one_time_fee_paise,
+			amc_annual_paise=EXCLUDED.amc_annual_paise,
+			amc_valid_until=EXCLUDED.amc_valid_until,
 			max_beds=EXCLUDED.max_beds, max_users=EXCLUDED.max_users,
 			ai_monthly_quota=EXCLUDED.ai_monthly_quota, feature_flags=EXCLUDED.feature_flags, updated_at=NOW()
-	`, tid, in.PlanName, int64(math.Round(in.MRRINR*100)), in.MaxBeds, in.MaxUsers, in.AIMonthlyQuota, in.FeatureFlags)
+	`, tid, in.PlanName, in.LicenseType,
+		int64(math.Round(in.MRRINR*100)),
+		int64(math.Round(in.OneTimeFeeINR*100)),
+		int64(math.Round(in.AMCAnnualINR*100)),
+		amcDate,
+		in.MaxBeds, in.MaxUsers, in.AIMonthlyQuota, in.FeatureFlags)
 	if err != nil {
 		platform.DatabaseError(h.Logger, w, "update subscription", err)
 		return
 	}
-	platform.WriteJSON(w, http.StatusOK, map[string]any{"updated": true})
+	_, _ = h.Pool.Exec(r.Context(), `UPDATE tenants SET plan=$2 WHERE id=$1::uuid`, tid, in.PlanName)
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"updated": true, "license_type": in.LicenseType})
 }
 
 // exportFHIRBundle returns an HL7 FHIR R4 Bundle JSON matching Akhil Miracle HIS interoperability.

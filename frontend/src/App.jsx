@@ -31,6 +31,7 @@ const VendorsPage = lazy(() => import("./features/vendors/VendorsPage.jsx").then
 const CompliancePage = lazy(() => import("./features/compliance/CompliancePage.jsx").then((m) => ({ default: m.CompliancePage })));
 const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage.jsx").then((m) => ({ default: m.DocumentsPage })));
 const IntegrationsPage = lazy(() => import("./features/settings/IntegrationsPage.jsx").then((m) => ({ default: m.IntegrationsPage })));
+const TenantSettingsPage = lazy(() => import("./features/settings/TenantSettingsPage.jsx").then((m) => ({ default: m.TenantSettingsPage })));
 const SpecialtiesPage = lazy(() => import("./features/specialties/SpecialtiesPage.jsx").then((m) => ({ default: m.SpecialtiesPage })));
 const SuperAdminPage = lazy(() => import("./features/superadmin/SuperAdminPage.jsx").then((m) => ({ default: m.SuperAdminPage })));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx").then((m) => ({ default: m.UsersPage })));
@@ -42,9 +43,12 @@ const HrExtrasPages = lazy(() => import("./features/hr/HrExtrasPages.jsx").then(
 const ModuleExtrasPages = lazy(() => import("./features/extras/ModuleExtrasPages.jsx").then((m) => ({ default: m.ModuleExtrasPages })));
 const V15ParityPages = lazy(() => import("./features/parity/V15ParityPages.jsx").then((m) => ({ default: m.V15ParityPages })));
 const OpsPlusPages = lazy(() => import("./features/opsplus/OpsPlusPages.jsx").then((m) => ({ default: m.OpsPlusPages })));
+const PlansUpgradePage = lazy(() => import("./features/plans/PlansUpgradePage.jsx").then((m) => ({ default: m.PlansUpgradePage })));
 
-function readHashId() {
-  return String(window.location.hash || "").replace(/^#\/?/, "").trim();
+function readRouteId() {
+  const fromHash = String(window.location.hash || "").replace(/^#\/?/, "").trim();
+  if (fromHash) return fromHash;
+  return String(window.location.pathname || "").replace(/^\/+/, "").replace(/\/+$/, "").trim();
 }
 
 function PageSkeleton() {
@@ -61,7 +65,7 @@ function PageSkeleton() {
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(() => readHashId() || "overview");
+  const [page, setPage] = useState(() => readRouteId() || "overview");
   const [collapsed, setCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const [menuOpen, setMenuOpen] = useState(false);
@@ -105,14 +109,16 @@ export default function App() {
   function navigate(id) {
     setPage(id);
     setMenuOpen(false);
-    const targetHash = `#/${id}`;
-    if (window.location.hash !== targetHash) window.location.hash = targetHash;
+    const targetPath = `/${id}`;
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState({}, "", targetPath);
+    }
   }
 
   useEffect(() => {
-    const onHash = () => { const h = readHashId(); if (h) setPage(h); };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    const onPop = () => { const r = readRouteId(); if (r) setPage(r); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
@@ -193,7 +199,7 @@ export default function App() {
         soft(hasView("documents"), "/api/files"),
         soft(hasView("integrations"), "/api/settings/providers"),
         soft(s.role === "SuperAdmin", "/api/tenants"),
-        soft(isAdmin || s.role === "HR", "/api/users"),
+        soft(isAdmin || ["HR", "Pharmacist", "StoreManager", "CanteenStaff", "LabTech", "Radiologist"].includes(s.role), s.role === "SuperAdmin" ? "/api/users?tenant_id=all" : "/api/users"),
       ]);
       const v = (i, f) => (settled[i].status === "fulfilled" ? settled[i].value : f);
       setKpi(v(0, {})); setPatients(v(1, [])); setOpd(v(2, [])); setWards(v(3, []));
@@ -204,11 +210,13 @@ export default function App() {
       setProviders(v(20, [])); setTenants(v(21, [])); setUsers(v(22, []));
 
       const allowedIds = roleItems.map((i) => i.id);
-      const fromHash = readHashId();
+      const fromRoute = readRouteId();
       setPage((cur) => {
-        const next = (fromHash && allowedIds.includes(fromHash)) ? fromHash : (allowedIds.includes(cur) ? cur : (allowedIds[0] || "overview"));
-        const target = `#/${next}`;
-        if (window.location.hash !== target) window.location.hash = target;
+        const next = (fromRoute && allowedIds.includes(fromRoute)) ? fromRoute : (allowedIds.includes(cur) ? cur : (allowedIds[0] || "overview"));
+        const target = `/${next}`;
+        if (window.location.pathname !== target || window.location.hash) {
+          window.history.replaceState({}, "", target);
+        }
         return next;
       });
     } catch {
@@ -225,7 +233,7 @@ export default function App() {
     const fd = new FormData(e.target);
     try {
       await request("/api/login", { method: "POST", body: JSON.stringify(Object.fromEntries(fd.entries())) });
-      window.location.hash = "";
+      window.history.replaceState({}, "", "/");
       await loadAll();
     } catch (err) { notify(err.message); }
   }
@@ -233,7 +241,7 @@ export default function App() {
   async function quickLogin(tenant_slug, username) {
     try {
       await request("/api/login", { method: "POST", body: JSON.stringify({ tenant_slug, username, password: "Vaidya@2026" }) });
-      window.location.hash = "";
+      window.history.replaceState({}, "", "/");
       await loadAll();
     } catch (err) { notify(err.message); }
   }
@@ -242,7 +250,29 @@ export default function App() {
     await request("/api/logout", { method: "POST" }).catch(() => {});
     setSession(null);
     setPage("overview");
-    window.location.hash = "";
+    window.history.replaceState({}, "", "/");
+  }
+
+  async function handleImpersonate(userRow) {
+    try {
+      await request(`/api/auth/impersonate/${userRow.id}`, { method: "POST" });
+      window.history.replaceState({}, "", "/");
+      notify(`Switched to ${userRow.full_name} (${userRow.role})`);
+      await loadAll();
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+
+  async function handleStopImpersonation() {
+    try {
+      await request("/api/auth/stop-impersonation", { method: "POST" });
+      window.history.replaceState({}, "", "/");
+      notify("Returned to admin account");
+      await loadAll();
+    } catch (err) {
+      notify(err.message);
+    }
   }
 
   const roleGroups = useMemo(() => (session ? getRoleGroups(session.role) : []), [session?.role]);
@@ -390,6 +420,14 @@ export default function App() {
       </aside>
 
       <div className="main">
+        {session.impersonated_by && (
+          <div className="impersonate-banner">
+            <span>Viewing as <strong>{session.full_name}</strong> ({session.role}) · {session.tenant_name}</span>
+            <button type="button" className="btn" style={{ padding: "3px 10px", fontSize: 11.5 }} onClick={handleStopImpersonation}>
+              ← Return to {session.impersonated_by} ({session.impersonated_role})
+            </button>
+          </div>
+        )}
         <header className="topbar">
           <div className="topbar-left">
             <button className="btn mobile-menu-btn btn-icon" type="button" aria-label="Open navigation menu" onClick={() => setMenuOpen(true)}><Menu size={17} /></button>
@@ -416,7 +454,7 @@ export default function App() {
               <span className={`status-dot ${online ? "status-dot-live" : "status-dot-offline"}`} />
               <span className="topbar-status-text">{online ? "Live" : `Offline ${pendingSync}`}</span>
             </span>
-            {isAdminLike && <AppSwitcher onNavigate={navigate} />}
+            {isAdminLike && session.role !== "SuperAdmin" && <AppSwitcher onNavigate={navigate} />}
             <NotificationBell onNavigate={navigate} />
             <button type="button" className="btn btn-icon btn-ghost topbar-refresh-btn" title="Refresh data" onClick={loadAll}><RefreshCw size={15} /></button>
             <ProfileMenu
@@ -466,10 +504,12 @@ export default function App() {
             {view === "vendors" && <VendorsPage contracts={contracts} onRefresh={loadAll} notify={notify} />}
             {view === "compliance" && <CompliancePage compliance={compliance} onRefresh={loadAll} notify={notify} />}
             {view === "documents" && <DocumentsPage files={files} onRefresh={loadAll} notify={notify} />}
-            {view === "users" && <UsersPage users={users} session={session} onRefresh={loadAll} notify={notify} />}
+            {view === "users" && <UsersPage users={users} tenants={tenants} session={session} onRefresh={loadAll} onImpersonate={handleImpersonate} notify={notify} />}
             {view === "integrations" && <IntegrationsPage providers={providers} onRefresh={loadAll} notify={notify} />}
-            {view === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} notify={notify} />}
-            {view === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} onRefresh={loadAll} notify={notify} />}
+            {view === "tenant_settings" && <TenantSettingsPage session={session} notify={notify} />}
+            {view === "plans" && <PlansUpgradePage session={session} onRefresh={loadAll} notify={notify} />}
+            {view === "specialties" && <SpecialtiesPage packs={packs} session={session} onRefresh={loadAll} onNavigate={navigate} notify={notify} />}
+            {view === "superadmin" && session.role === "SuperAdmin" && <SuperAdminPage tenants={tenants} initialTab={p.tab || ""} onRefresh={loadAll} notify={notify} />}
           </Suspense>
         </main>
       </div>
