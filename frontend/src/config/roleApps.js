@@ -331,48 +331,67 @@ ROLE_APPS.StoreManager = [
 ];
 ROLE_APPS.Family = ROLE_APPS.Patient;
 
+// Curated 13-link Executive Sidebar for Hospital Admin (department apps accessible via 9-dot App Switcher!)
 const ADMIN_GROUPS = [
   {
-    group: "Overview & Clinical",
+    group: "Executive",
     items: [
       { id: "overview", icon: "📊", label: "Hospital Dashboard", view: "overview" },
-      { id: "opd", icon: "🎫", label: "Front Desk & OPD", view: "opd" },
-      { id: "doctor/consult", icon: "🩺", label: "Doctor Desk & Rx", view: "doctor_emr", props: { forcedTab: "consult" } },
-      { id: "ipd", icon: "🛏️", label: "Wards, Beds & IPD", view: "ipd" },
-      { id: "emergency", icon: "🚑", label: "Emergency & MLC", view: "emergency" },
-      { id: "ot_lis", icon: "🔬", label: "OT, ICU, Lab & CSSD", view: "ot_lis" },
-      { id: "blood_bank", icon: "🩸", label: "Blood Bank", view: "blood_bank" },
-      { id: "specialties", icon: "🧩", label: "10 Specialty Packs", view: "specialties" },
-    ],
-  },
-  {
-    group: "Pharmacy, Canteen & Stores",
-    items: [
-      { id: "pharmacy", icon: "💊", label: "Medical Store", view: "pharmacy" },
-      { id: "stores", icon: "📦", label: "Central Stores & Linen", view: "stores" },
-      { id: "canteen", icon: "🍲", label: "Canteen & Diet", view: "canteen" },
-    ],
-  },
-  {
-    group: "Billing & Reports",
-    items: [
-      { id: "billing", icon: "💳", label: "Bills, Claims & Ledger", view: "billing" },
       { id: "mis", icon: "📈", label: "MIS & NABH Score", view: "mis" },
+      { id: "incidents", icon: "⚠️", label: "NABH Safety Incidents", view: "parity", props: { section: "incidents" } },
+      { id: "hr/audit", icon: "🕵️", label: "Audit Logs", view: "hrextras", props: { section: "audit" } },
     ],
   },
-  ...HR_GROUPS,
   {
-    group: "Admin & Settings",
+    group: "People & Money",
     items: [
-      { id: "hospitalops", icon: "🛠️", label: "Assets & Operations", view: "hospitalops" },
-      { id: "vendors", icon: "🧾", label: "Outsourced Vendors", view: "vendors" },
-      { id: "compliance", icon: "🛡️", label: "Compliance & NABH", view: "compliance" },
-      { id: "documents", icon: "📁", label: "Documents Vault", view: "documents" },
-      { id: "users", icon: "🔑", label: "Roles & Users", view: "users" },
-      { id: "integrations", icon: "🔌", label: "Integrations", view: "integrations" },
+      { id: "billing", icon: "💳", label: "Bills & TPA Claims", view: "billing" },
+      { id: "tariffs", icon: "📋", label: "Tariff & Packages", view: "parity", props: { section: "tariffs" } },
+      { id: "hr/payroll", icon: "💰", label: "HR & Payroll", view: "hr", props: { section: "payroll" } },
+      { id: "hr/employees", icon: "👥", label: "Staff Directory", view: "hr", props: { section: "employees" } },
+    ],
+  },
+  {
+    group: "Hospital Setup",
+    items: [
+      { id: "users", icon: "🔑", label: "Roles & Sub-Roles", view: "users" },
+      { id: "specialties", icon: "🧩", label: "Specialty Packs", view: "specialties" },
+      { id: "branding", icon: "🎨", label: "Branding & Letterhead", view: "parity", props: { section: "branding" } },
+      { id: "integrations", icon: "🔌", label: "Integrations & AI", view: "integrations" },
+      { id: "kiosk", icon: "📱", label: "Lobby Kiosk Mode", view: "parity", props: { section: "kiosk" } },
     ],
   },
   MY_SPACE,
+];
+
+// Hidden-from-sidebar App Switcher target registry for Admin / SuperAdmin
+export const ADMIN_SWITCHER_ROUTES = [
+  { id: "opd", label: "Front Desk & OPD", view: "opd", group: "Department App" },
+  { id: "doctor/consult", label: "Doctor Desk & Rx", view: "doctor_emr", group: "Department App", props: { forcedTab: "consult" } },
+  { id: "ipd", label: "Wards, Beds & IPD", view: "ipd", group: "Department App" },
+  { id: "emergency", label: "Emergency & MLC", view: "emergency", group: "Department App" },
+  { id: "ot_lis", label: "OT, ICU, Lab & CSSD", view: "ot_lis", group: "Department App" },
+  { id: "blood_bank", label: "Blood Bank", view: "blood_bank", group: "Department App" },
+  { id: "pharmacy", label: "Pharmacy & Store", view: "pharmacy", group: "Department App" },
+  { id: "stores", label: "Central Stores & Linen", view: "stores", group: "Department App" },
+  { id: "canteen", label: "Canteen & Diet", view: "canteen", group: "Department App" },
+  { id: "hospitalops", label: "Assets & Operations", view: "hospitalops", group: "Department App" },
+  { id: "vendors", label: "Outsourced Vendors", view: "vendors", group: "Department App" },
+  { id: "compliance", label: "Compliance Records", view: "compliance", group: "Department App" },
+  { id: "documents", label: "Documents Vault", view: "documents", group: "Department App" },
+  { id: "hr/dashboard", label: "HR Summary", view: "hr", group: "HR & Payroll", props: { section: "dashboard" } },
+  { id: "hr/attendance", label: "Daily Attendance", view: "hr", group: "HR & Payroll", props: { section: "attendance" } },
+  { id: "hr/biometric", label: "Biometric & Import", view: "hr", group: "HR & Payroll", props: { section: "biometric" } },
+  { id: "hr/grid", label: "Monthly Grid (1-31)", view: "hr", group: "HR & Payroll", props: { section: "monthly_grid" } },
+  { id: "hr/history", label: "Previous Salary History", view: "hrextras", group: "HR & Payroll", props: { section: "history" } },
+  { id: "hr/roster", label: "Shift Roster Planner", view: "hrextras", group: "HR & Payroll", props: { section: "roster" } },
+  { id: "hr/holidays", label: "Holidays Calendar", view: "hrextras", group: "HR & Payroll", props: { section: "holidays" } },
+  { id: "hr/revisions", label: "Salary Revisions", view: "hrextras", group: "HR & Payroll", props: { section: "revisions" } },
+  { id: "hr/badge", label: "Staff ID Badges", view: "hrextras", group: "HR & Payroll", props: { section: "badge" } },
+  { id: "hr/advances", label: "Advances & Bonus", view: "hr", group: "HR & Payroll", props: { section: "advances" } },
+  { id: "hr/leaves", label: "Leave Approvals", view: "hr", group: "HR & Payroll", props: { section: "leaves" } },
+  { id: "hr/documents", label: "Staff Docs & Expiries", view: "hr", group: "HR & Payroll", props: { section: "documents" } },
+  { id: "hr/settings", label: "Statutory & Rules", view: "hr", group: "HR & Payroll", props: { section: "settings" } },
 ];
 
 ROLE_APPS.HospitalAdmin = ADMIN_GROUPS;
@@ -380,7 +399,9 @@ ROLE_APPS.MedicalSuperintendent = ADMIN_GROUPS;
 ROLE_APPS.SuperAdmin = [
   {
     group: "SaaS Platform",
-    items: [{ id: "superadmin", icon: "🏢", label: "Hospitals & Rollup", view: "superadmin" }],
+    items: [
+      { id: "superadmin", icon: "🏢", label: "Hospitals & Plans", view: "superadmin" },
+    ],
   },
   ...ADMIN_GROUPS,
 ];
@@ -398,6 +419,13 @@ export function flattenRoleItems(role) {
   for (const g of groups) {
     for (const item of g.items) {
       out.push({ ...item, group: g.group });
+    }
+  }
+  if (role === "HospitalAdmin" || role === "MedicalSuperintendent" || role === "SuperAdmin") {
+    for (const extra of ADMIN_SWITCHER_ROUTES) {
+      if (!out.some((i) => i.id === extra.id)) {
+        out.push(extra);
+      }
     }
   }
   return out;

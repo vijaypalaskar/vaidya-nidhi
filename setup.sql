@@ -343,6 +343,38 @@ BEGIN
             (v_endo_tenant_id, CURRENT_DATE - 1, 'Mixed Dal (Evening)', 1.5, 'kg', 18000, 'Leftover', 'canteen.ewh'),
             (v_endo_tenant_id, CURRENT_DATE - 3, 'Tomatoes', 2.0, 'kg', 9000, 'Spoilage', 'canteen.ewh');
     END IF;
+
+    -- v15 Enterprise Parity Seeds: SuperAdmin sub-role, Tariffs, NABH Incidents, Branding, SaaS Subscriptions
+    UPDATE user_accounts SET sub_role = 'Platform Owner' WHERE tenant_id = v_super_tenant_id AND username = 'super.admin' AND sub_role = '';
+
+    INSERT INTO hospital_tariffs (tenant_id, item_code, category, name, self_rate_paise, tpa_rate_paise, mjpjay_rate_paise, ward_category)
+    VALUES
+        (v_endo_tenant_id, 'OPD-CARD', 'OPD', 'Cardiology Specialist Consultation', 80000, 100000, 50000, 'All'),
+        (v_endo_tenant_id, 'BED-GEN',  'Bed', 'General Ward Daily Bed Charge', 180000, 220000, 150000, 'General'),
+        (v_endo_tenant_id, 'BED-ICU',  'ICU', 'ICU Wing Bed + Monitoring Charge', 850000, 950000, 600000, 'ICU'),
+        (v_endo_tenant_id, 'PKG-ANGIO','SurgeryPackage', 'Coronary Angiography Package', 1800000, 2400000, 1500000, 'CCU'),
+        (v_endo_tenant_id, 'PKG-CAT',  'SurgeryPackage', 'Phaco Cataract w/ IOL Package', 2200000, 2800000, 1800000, 'DayCare'),
+        (v_endo_tenant_id, 'LAB-CBC',  'Lab', 'Complete Blood Count (CBC)', 35000, 45000, 25000, 'All'),
+        (v_endo_tenant_id, 'RAD-MRI',  'Radiology', 'MRI Brain Plain', 550000, 680000, 400000, 'All')
+    ON CONFLICT (tenant_id, item_code) DO NOTHING;
+
+    IF NOT EXISTS (SELECT 1 FROM quality_incidents WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO quality_incidents (tenant_id, incident_no, incident_date, category, severity, department, description, capa_notes, status, reported_by)
+        VALUES
+            (v_endo_tenant_id, 'INC-2026-001', CURRENT_DATE - 2, 'NearMiss', 'Low', 'Pharmacy', 'Look-alike sound-alike vial spotted during morning audit', 'Separated into red LASA shelf', 'Closed', 'pharma.ewh'),
+            (v_endo_tenant_id, 'INC-2026-002', CURRENT_DATE - 1, 'NeedleStick', 'Moderate', 'ICU', 'Minor sharp disposal incident during shift handover', 'Post-exposure prophylaxis checklist completed', 'Investigating', 'nurse.ewh');
+    END IF;
+
+    INSERT INTO hospital_branding (tenant_id, tagline, address, phone, email, gstin, nabh_number, brand_color)
+    VALUES
+        (v_endo_tenant_id, 'Super Specialty Heart, Gastro & Endo Care', 'Cidco N-2, Chhatrapati Sambhajinagar, Maharashtra', '+91 240 248 1100', 'care@endoworldhospital.com', '27AABCE1234F1Z5', 'NABH-SHCO-2026-412', '#0f766e')
+    ON CONFLICT (tenant_id) DO NOTHING;
+
+    INSERT INTO saas_subscriptions (tenant_id, plan_name, mrr_paise, max_beds, max_users, ai_monthly_quota)
+    VALUES
+        (v_endo_tenant_id, 'Enterprise', 4500000, 250, 400, 15000),
+        (v_khand_tenant_id, 'Pro', 2500000, 100, 150, 5000)
+    ON CONFLICT (tenant_id) DO NOTHING;
 END $$;
 
 COMMIT;

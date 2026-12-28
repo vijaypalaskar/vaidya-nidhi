@@ -1547,6 +1547,89 @@ END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
 `,
 	},
+	{
+		version: 15,
+		name:    "v15_enterprise_parity_tariffs_incidents_branding_saas",
+		sql: `
+-- 1. Tariff & Surgery Package Rate Master (matches Akhil Miracle HIS & Palash)
+CREATE TABLE IF NOT EXISTS hospital_tariffs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    item_code TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'OPD' CHECK (category IN ('OPD','Bed','Lab','Radiology','SurgeryPackage','Procedure','ICU')),
+    name TEXT NOT NULL,
+    self_rate_paise BIGINT NOT NULL DEFAULT 0,
+    tpa_rate_paise BIGINT NOT NULL DEFAULT 0,
+    mjpjay_rate_paise BIGINT NOT NULL DEFAULT 0,
+    ward_category TEXT NOT NULL DEFAULT 'All',
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, item_code)
+);
+
+-- 2. NABH / NABL / JCI Quality & Incident Reporting Register
+CREATE TABLE IF NOT EXISTS quality_incidents (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    incident_no TEXT NOT NULL,
+    incident_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    category TEXT NOT NULL DEFAULT 'MedicationError' CHECK (category IN ('MedicationError','NeedleStick','PatientFall','Infection','EquipmentFailure','NearMiss','Complaint')),
+    severity TEXT NOT NULL DEFAULT 'Low' CHECK (severity IN ('Low','Moderate','High','Sentinel')),
+    department TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL,
+    capa_notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','Investigating','Closed')),
+    reported_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3. Hospital Branding & Printable Letterhead Settings
+CREATE TABLE IF NOT EXISTS hospital_branding (
+    tenant_id UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+    tagline TEXT NOT NULL DEFAULT 'Compassionate Multispecialty Care',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    gstin TEXT NOT NULL DEFAULT '',
+    nabh_number TEXT NOT NULL DEFAULT '',
+    brand_color TEXT NOT NULL DEFAULT '#0f766e',
+    logo_data_url TEXT NOT NULL DEFAULT '',
+    footer_note TEXT NOT NULL DEFAULT 'Get well soon · Computer-generated document',
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. SaaS SuperAdmin Subscription Plans, Quotas & Feature Flags
+CREATE TABLE IF NOT EXISTS saas_subscriptions (
+    tenant_id UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+    plan_name TEXT NOT NULL DEFAULT 'Pro' CHECK (plan_name IN ('Starter','Pro','Enterprise')),
+    mrr_paise BIGINT NOT NULL DEFAULT 2500000,
+    max_beds INT NOT NULL DEFAULT 150,
+    max_users INT NOT NULL DEFAULT 200,
+    ai_monthly_quota INT NOT NULL DEFAULT 5000,
+    renewal_date DATE DEFAULT (CURRENT_DATE + 365),
+    feature_flags JSONB NOT NULL DEFAULT '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true,"specialties":true}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    v15_tbls TEXT[] := ARRAY['hospital_tariffs','quality_incidents','hospital_branding','saas_subscriptions'];
+BEGIN
+    FOREACH tbl IN ARRAY v15_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

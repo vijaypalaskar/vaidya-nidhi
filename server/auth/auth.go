@@ -489,6 +489,7 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 		Phone          string `json:"phone"`
 		Password       string `json:"password"`
 		Role           string `json:"role"`
+		SubRole        string `json:"sub_role"`
 		Department     string `json:"department"`
 		Specialization string `json:"specialization"`
 	}
@@ -512,12 +513,12 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	}
 	var uid int64
 	err = s.pool.QueryRow(r.Context(), `
-		INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, department, specialization, created_by)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO user_accounts (tenant_id, username, full_name, email, phone, password_hash, role, sub_role, department, specialization, created_by)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id
 	`, actor.TenantID, strings.TrimSpace(in.Username), strings.TrimSpace(in.FullName),
 		strings.TrimSpace(in.Email), strings.TrimSpace(in.Phone), string(hash),
-		targetRole, strings.TrimSpace(in.Department), strings.TrimSpace(in.Specialization), actor.Username).Scan(&uid)
+		targetRole, strings.TrimSpace(in.SubRole), strings.TrimSpace(in.Department), strings.TrimSpace(in.Specialization), actor.Username).Scan(&uid)
 	if err != nil {
 		platform.WriteError(w, http.StatusConflict, "username already exists or invalid role")
 		return
@@ -563,6 +564,7 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 		Email          *string `json:"email"`
 		Phone          *string `json:"phone"`
 		Role           *string `json:"role"`
+		SubRole        *string `json:"sub_role"`
 		Department     *string `json:"department"`
 		Specialization *string `json:"specialization"`
 		Active         *bool   `json:"active"`
@@ -607,12 +609,13 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 		    email          = COALESCE($4, email),
 		    phone          = COALESCE($5, phone),
 		    role           = COALESCE($6, role),
+		    sub_role       = COALESCE($10, sub_role),
 		    department     = COALESCE($7, department),
 		    specialization = COALESCE($8, specialization),
 		    active         = COALESCE($9, active),
 		    updated_at     = NOW()
 		WHERE tenant_id = $1::uuid AND id = $2
-	`, actor.TenantID, uid, in.FullName, in.Email, in.Phone, in.Role, in.Department, in.Specialization, in.Active)
+	`, actor.TenantID, uid, in.FullName, in.Email, in.Phone, in.Role, in.Department, in.Specialization, in.Active, in.SubRole)
 	if err != nil {
 		platform.WriteError(w, http.StatusBadRequest, "invalid role or update failed")
 		return
