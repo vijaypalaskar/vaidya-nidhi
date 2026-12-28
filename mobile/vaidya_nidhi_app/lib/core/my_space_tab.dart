@@ -20,6 +20,8 @@ class _MySpaceTabState extends State<MySpaceTab> {
   List<dynamic> _attendance = [];
   List<dynamic> _slips = [];
   List<dynamic> _leaves = [];
+  Map<String, dynamic>? _plan;
+  Map<String, dynamic>? _onboarding;
 
   String get _currentMonth {
     final now = DateTime.now();
@@ -39,12 +41,16 @@ class _MySpaceTabState extends State<MySpaceTab> {
         widget.api.get('/api/hr/me/attendance?month=$_currentMonth', token: widget.session.token).catchError((_) => []),
         widget.api.get('/api/hr/me/slips', token: widget.session.token).catchError((_) => []),
         widget.api.get('/api/hr/me/leaves', token: widget.session.token).catchError((_) => []),
+        widget.api.get('/api/plans/my-usage', token: widget.session.token).catchError((_) => null),
+        widget.api.get('/api/onboarding/guide', token: widget.session.token).catchError((_) => null),
       ]);
       if (mounted) {
         setState(() {
           _attendance = results[0] is List ? results[0] as List<dynamic> : [];
           _slips = results[1] is List ? results[1] as List<dynamic> : [];
           _leaves = results[2] is List ? results[2] as List<dynamic> : [];
+          _plan = results[3] is Map ? Map<String, dynamic>.from(results[3] as Map) : null;
+          _onboarding = results[4] is Map ? Map<String, dynamic>.from(results[4] as Map) : null;
         });
       }
     } finally {
@@ -128,12 +134,62 @@ class _MySpaceTabState extends State<MySpaceTab> {
   Widget build(BuildContext context) {
     final presentDays = _attendance.where((a) => a['status'] == 'Present').length;
     final latestNet = _slips.isNotEmpty ? _slips.first['net_inr'] ?? 0 : 0;
+    final licType = _plan?['license_type']?.toString() ?? 'Subscription';
+    final licLabel = licType == 'OneTime'
+        ? 'One-Time + AMC'
+        : licType == 'Lease'
+            ? 'Lease / Rent'
+            : 'SaaS Subscription';
+    final onbPct = ((_onboarding?['percent'] as num?) ?? 0).toInt();
 
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_plan != null || _onboarding != null)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${widget.session.tenantName} · ${_plan?['plan_name'] ?? ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(licLabel, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                    if (_onboarding != null) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Onboarding: ${_onboarding!['completed_count']}/${_onboarding!['total_count']} steps',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          Text('$onbPct% Ready', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(value: onbPct / 100.0, minHeight: 5),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           SegmentedButton<int>(
             showSelectedIcon: false,
             segments: const [

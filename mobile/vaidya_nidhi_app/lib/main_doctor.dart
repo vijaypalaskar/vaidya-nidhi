@@ -3,6 +3,7 @@ import 'core/api_client.dart';
 import 'core/app_theme.dart';
 import 'core/change_password_dialog.dart';
 import 'core/fcm_service.dart';
+import 'core/fire_safety_sheet.dart';
 import 'core/my_space_tab.dart';
 import 'core/shared_login.dart';
 import 'core/voice_service.dart';
@@ -36,6 +37,10 @@ class _DoctorCompanionAppState extends State<DoctorCompanionApp> {
                 subtitle: 'Live OPD Queue, Patient 360°, Voice SOAP & My Space',
                 defaultUsername: 'dr.deshmukh',
                 demoUsers: const ['dr.deshmukh', 'rmo.ewh', 'anesth.ewh'],
+                demoAccounts: const [
+                  {'label': 'One-Time Hospital', 'slug': 'siddharth', 'user': 'siddharth.admin'},
+                  {'label': 'Lease Hospital', 'slug': 'citylife', 'user': 'citylife.admin'},
+                ],
                 api: _api,
                 onSignedIn: (s) => setState(() => _session = s),
               )
@@ -67,6 +72,7 @@ class _DoctorHomeState extends State<_DoctorHome> {
   Map<String, dynamic> _summary = {};
   List<dynamic> _pendingLabs = [];
   List<dynamic> _patients = [];
+  List<dynamic> _fireAlarms = [];
   String _patientSearch = '';
   final _noteCtrl = TextEditingController();
   String _soap = '';
@@ -98,6 +104,10 @@ class _DoctorHomeState extends State<_DoctorHome> {
     try {
       final pts = await widget.api.get('/api/clinical/patients', token: widget.session.token) as List<dynamic>;
       if (mounted) setState(() => _patients = pts);
+    } catch (_) {}
+    try {
+      final fs = await widget.api.get('/api/ops/fire-safety/summary', token: widget.session.token);
+      if (fs is Map && mounted) setState(() => _fireAlarms = (fs['active_alarms'] as List<dynamic>?) ?? []);
     } catch (_) {}
   }
 
@@ -361,6 +371,19 @@ class _DoctorHomeState extends State<_DoctorHome> {
         title: Text(widget.session.fullName, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: 'Fire Safety Alarm (Code Red)',
+            onPressed: () => showFireSafetySheet(
+              context,
+              api: widget.api,
+              session: widget.session,
+              onAlarmsChanged: (a) => setState(() => _fireAlarms = a),
+            ),
+            icon: Icon(
+              Icons.local_fire_department,
+              color: _fireAlarms.isNotEmpty ? AppTheme.danger : null,
+            ),
+          ),
+          IconButton(
             tooltip: 'Change password',
             onPressed: () => showChangePasswordDialog(context, api: widget.api, token: widget.session.token),
             icon: const Icon(Icons.key_outlined),
@@ -370,7 +393,22 @@ class _DoctorHomeState extends State<_DoctorHome> {
           IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
         ],
       ),
-      body: SafeArea(child: pages[_tab]),
+      body: SafeArea(
+        child: Column(
+          children: [
+            FireSafetyBanner(
+              activeAlarms: _fireAlarms,
+              onTap: () => showFireSafetySheet(
+                context,
+                api: widget.api,
+                session: widget.session,
+                onAlarmsChanged: (a) => setState(() => _fireAlarms = a),
+              ),
+            ),
+            Expanded(child: pages[_tab]),
+          ],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
