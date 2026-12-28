@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:share_plus/share_plus.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
+import 'core/change_password_dialog.dart';
 import 'core/fcm_service.dart';
 import 'core/payment_service.dart';
 import 'core/shared_login.dart';
@@ -172,6 +174,74 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
     _load();
   }
 
+  Future<void> _bookOpdDialog() async {
+    final nameCtrl = TextEditingController(text: widget.session.fullName);
+    final phoneCtrl = TextEditingController(text: '9822001122');
+    final complaintCtrl = TextEditingController();
+    String slug = widget.session.tenantSlug.isNotEmpty ? widget.session.tenantSlug : 'endoworld';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Book OPD Appointment'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: slug == 'khandagle' ? 'khandagle' : 'endoworld',
+                  decoration: const InputDecoration(labelText: 'Hospital'),
+                  items: const [
+                    DropdownMenuItem(value: 'endoworld', child: Text('Endoworld Hospital')),
+                    DropdownMenuItem(value: 'khandagle', child: Text('Khandagle Hospital & Maternity')),
+                  ],
+                  onChanged: (v) => setDlg(() => slug = v ?? 'endoworld'),
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Patient Name')),
+                const SizedBox(height: 10),
+                TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile Number')),
+                const SizedBox(height: 10),
+                TextField(controller: complaintCtrl, decoration: const InputDecoration(labelText: 'Reason / Symptoms')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Book Slot')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && nameCtrl.text.trim().isNotEmpty && phoneCtrl.text.trim().isNotEmpty) {
+      try {
+        final res = await widget.api.post(
+          '/api/public/hospitals/$slug/book',
+          {
+            'patient_name': nameCtrl.text.trim(),
+            'phone': phoneCtrl.text.trim(),
+            'chief_complaint': complaintCtrl.text.trim().isEmpty ? 'General Consultation' : complaintCtrl.text.trim(),
+            'channel': 'MobileApp',
+          },
+          token: widget.session.token,
+        ) as Map<String, dynamic>;
+        if (mounted) {
+          final tok = res['token_number'] ?? res['token'] ?? 'Confirmed';
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OPD Booked! Token: $tok ($slug)')));
+        }
+        _simulateQR(slug);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not book appointment right now.')));
+        }
+      }
+    }
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    complaintCtrl.dispose();
+  }
+
   Future<void> _simulateQR(String slug) async {
     try {
       final info = await widget.api.get('/api/mobile/consumer/hospital/$slug', token: widget.session.token) as Map<String, dynamic>;
@@ -222,6 +292,24 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
                   ),
                 ],
               ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _bookOpdDialog,
+                  icon: const Icon(Icons.event_available, size: 18),
+                  label: const Text('Book OPD Slot'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Share.share(
+                    'Vaidya Nidhi Health Locker Summary for ${widget.session.fullName}: ${widget.api.baseUrl}/api/pdf/sample/health-locker',
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: const Text('Share Summary PDF'),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             if (_locker.isEmpty)
@@ -348,8 +436,13 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
       appBar: AppBar(
         title: const Text('Health Locker'),
         actions: [
-          IconButton(onPressed: AppTheme.toggle, icon: const Icon(Icons.brightness_6_outlined)),
-          IconButton(onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
+          IconButton(
+            tooltip: 'Change password',
+            onPressed: () => showChangePasswordDialog(context, api: widget.api, token: widget.session.token),
+            icon: const Icon(Icons.key_outlined),
+          ),
+          IconButton(tooltip: 'Switch theme', onPressed: AppTheme.toggle, icon: const Icon(Icons.brightness_6_outlined)),
+          IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
         ],
       ),
       body: pages[_tab],

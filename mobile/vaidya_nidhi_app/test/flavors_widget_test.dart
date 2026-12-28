@@ -16,7 +16,8 @@ void main() {
   testWidgets('DoctorCompanionApp renders doctor login screen', (tester) async {
     await tester.pumpWidget(const DoctorCompanionApp());
     expect(find.text('Vaidya Nidhi — Doctor'), findsWidgets);
-    expect(find.text('dr.deshmukh'), findsOneWidget);
+    expect(find.text('dr.deshmukh'), findsWidgets);
+    expect(find.text('rmo.ewh'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
   });
 

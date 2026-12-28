@@ -111,10 +111,11 @@ Add to any hospital website (e.g. `https://endoworldhospital.com`):
 
 ## Client Proposal & Quotation Docs
 
-Branded **StratEdge Algo** client deliverables modeled on `kasliwal-poorva`:
-- **`client-docs/Vaidya_Nidhi_Client_Proposal.pptx`** — 15-slide widescreen 16:9 executive proposal deck
-- **`client-docs/Vaidya_Nidhi_Client_Quotation.pdf`** — 4-page print-ready A4 quotation, cloud cost breakdown, Palash/Akhil comparison & sign-off sheet
-- **`client-docs/generate_client_docs.py`** — Reproducible generator script (`reportlab` + `python-pptx`, editable pricing/client header constants)
+Branded **StratEdge Algo** client deliverables (official logo + live UI screenshots, modeled on `kasliwal-poorva`):
+- **`client-docs/Vaidya_Nidhi_Client_Proposal.pptx`** — 16-slide widescreen 16:9 executive proposal deck (with live screenshots, simplified hosting summary, mobile parity & sign-off checklist)
+- **`client-docs/Vaidya_Nidhi_Client_Quotation.pdf`** — 4-page print-ready A4 quotation (executive hosting summary on Page 2, detailed AWS/GCP sizing moved to Appendix A, Live Demo Guide in Appendix B)
+- **`client-docs/Vaidya_Nidhi_Client_Quotation.docx`** — Editable Word quotation matching the PDF
+- **`client-docs/generate_client_docs.py`** — Reproducible generator script (`reportlab` + `python-pptx` + `python-docx`)
 
 ## Verification
 

@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'core/api_client.dart';
 import 'core/app_theme.dart';
+import 'core/change_password_dialog.dart';
 import 'core/fcm_service.dart';
+import 'core/my_space_tab.dart';
 import 'core/offline_queue.dart';
 import 'core/shared_login.dart';
 
 void main() => runApp(const FieldOpsApp());
 
 /// Role-Adaptive RBAC Internal Android App:
-/// Dynamically renders Security Guard, Housekeeping, Canteen/Dietary, or Lab Phlebotomist UI.
+/// Dynamically renders Security Guard, Housekeeping, Canteen/Dietary, or Lab Phlebotomist UI,
+/// plus Live Camera QR Scanner, Porter Dispatch Tasks, and Staff My Space.
 class FieldOpsApp extends StatefulWidget {
   const FieldOpsApp({super.key});
 
@@ -60,8 +64,10 @@ class _FieldOpsHome extends StatefulWidget {
 }
 
 class _FieldOpsHomeState extends State<_FieldOpsHome> {
+  int _tab = 0;
   final _queue = OfflineOpsQueue();
   List<dynamic> _events = [];
+  List<dynamic> _porters = [];
 
   @override
   void initState() {
@@ -76,6 +82,48 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
     try {
       final data = await widget.api.get('/api/mobile/field/tasks', token: widget.session.token) as Map<String, dynamic>;
       if (mounted) setState(() => _events = data['events'] as List<dynamic>? ?? []);
+    } catch (_) {}
+    try {
+      final porters = await widget.api.get('/api/ops/porters', token: widget.session.token);
+      if (mounted && porters is List) setState(() => _porters = porters);
+    } catch (_) {}
+  }
+
+  Future<void> _openQrScanAndLog(String category, String location) async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SizedBox(
+        height: 420,
+        child: Column(
+          children: [
+            ListTile(
+              title: Text('Scan QR for $category'),
+              subtitle: const Text('Point camera at wristband, pass, or room QR'),
+              trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+            ),
+            Expanded(
+              child: MobileScanner(
+                onDetect: (capture) {
+                  final raw = capture.barcodes.firstOrNull?.rawValue;
+                  if (raw != null && raw.isNotEmpty) Navigator.pop(ctx, raw);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (code != null && code.isNotEmpty) {
+      await _logEvent(category, location, 'QR scanned: $code');
+    }
+  }
+
+  Future<void> _updatePorter(dynamic id, String status) async {
+    try {
+      await widget.api.patch('/api/ops/porters/$id', {'status': status}, token: widget.session.token);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Porter task marked $status')));
+      _load();
     } catch (_) {}
   }
 
@@ -153,7 +201,23 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
   @override
   Widget build(BuildContext context) {
     final role = widget.session.role;
-    final roleActions = <Widget>[];
+    final roleActions = <Widget>[
+      FilledButton.tonalIcon(
+        onPressed: () => _openQrScanAndLog(
+          role == 'Housekeeping'
+              ? 'HygieneQR'
+              : role == 'CanteenStaff'
+                  ? 'MealTrayQR'
+                  : role == 'Phlebotomist'
+                      ? 'HomeSampleScan'
+                      : 'GatePassScan',
+          role == 'Security' ? 'Main Gate' : 'Hospital Floor',
+        ),
+        icon: const Icon(Icons.qr_code_scanner),
+        label: const Text('Open Live Camera QR / Barcode Scanner'),
+      ),
+      const SizedBox(height: 10),
+    ];
 
     if (role == 'Security') {
       roleActions.addAll([
@@ -190,70 +254,116 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
       ]);
     }
 
+    final pages = [
+      // Tab 0: Role-adaptive tasks
+      RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.slate, AppTheme.teal],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.white.withValues(alpha: 0.16),
+                    child: const Icon(Icons.person_pin, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.session.fullName, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text('$role · ${widget.session.tenantName}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ...roleActions,
+            const SizedBox(height: 16),
+            const Text('Recent Field Events', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const SizedBox(height: 6),
+            if (_events.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No recent field events yet. Tap any quick action above to log an update.'),
+                ),
+              ),
+            for (final ev in _events)
+              Card(child: ListTile(title: Text(ev['category']?.toString() ?? ''), subtitle: Text('${ev['location']} · ${ev['notes']}'), trailing: Text(ev['status']?.toString() ?? ''))),
+          ],
+        ),
+      ),
+      // Tab 1: Porter Dispatch Queue
+      RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text('Porter & Wheelchair Dispatch', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 8),
+            if (_porters.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No active porter requests right now.'))),
+            for (final pt in _porters)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.accessible_forward, color: AppTheme.teal),
+                  title: Text('${pt['patient_name'] ?? 'Patient'} (${pt['transport_mode'] ?? 'Wheelchair'})'),
+                  subtitle: Text('${pt['from_location'] ?? ''} → ${pt['to_location'] ?? ''} · ${pt['status'] ?? ''}'),
+                  trailing: pt['status'] == 'Completed'
+                      ? const Icon(Icons.check_circle, color: Colors.green)
+                      : FilledButton(
+                          onPressed: () => _updatePorter(pt['id'], 'Completed'),
+                          child: const Text('Done'),
+                        ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      // Tab 2: My Space
+      MySpaceTab(session: widget.session, api: widget.api),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text('$role Ops', overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(
+            tooltip: 'Change password',
+            onPressed: () => showChangePasswordDialog(context, api: widget.api, token: widget.session.token),
+            icon: const Icon(Icons.key_outlined),
+          ),
           IconButton(onPressed: AppTheme.toggle, tooltip: 'Switch theme', icon: const Icon(Icons.brightness_6_outlined)),
           IconButton(onPressed: _syncOffline, tooltip: 'Sync Offline Queue', icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(onPressed: _load, tooltip: 'Refresh', icon: const Icon(Icons.refresh)),
           IconButton(onPressed: widget.onSignOut, tooltip: 'Sign out', icon: const Icon(Icons.logout)),
         ],
       ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppTheme.slate, AppTheme.teal],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: Colors.white.withValues(alpha: 0.16),
-                      child: const Icon(Icons.person_pin, color: Colors.white),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(widget.session.fullName, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 2),
-                          Text('$role · ${widget.session.tenantName}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ...roleActions,
-              const SizedBox(height: 16),
-              const Text('Recent Field Events', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 6),
-              if (_events.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('No recent field events yet. Tap any quick action above to log an update.'),
-                  ),
-                ),
-              for (final ev in _events)
-                Card(child: ListTile(title: Text(ev['category']?.toString() ?? ''), subtitle: Text('${ev['location']} · ${ev['notes']}'), trailing: Text(ev['status']?.toString() ?? ''))),
-            ],
-          ),
-        ),
+      body: SafeArea(child: pages[_tab]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.task_alt_outlined), label: 'Tasks'),
+          NavigationDestination(icon: Icon(Icons.accessible_forward_outlined), label: 'Porters'),
+          NavigationDestination(icon: Icon(Icons.badge_outlined), label: 'My Space'),
+        ],
       ),
     );
   }
