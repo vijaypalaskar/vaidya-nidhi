@@ -15,6 +15,17 @@ const ALL_ROLES = [
 
 const PERM_KEYS = ["opd", "ipd", "ot_lis", "pharmacy", "billing", "hospitalops", "vendors", "compliance", "users", "reports_export"];
 
+const SUB_ROLE_PRESETS = {
+  SuperAdmin: ["Platform Owner", "Onboarding Engineer", "Support & Success Exec", "SaaS Finance & Billing", "Security & Audit Officer"],
+  CanteenStaff: ["Canteen Manager", "Diet Supervisor", "Head Cook", "Assistant Cook", "Kitchen Helper", "Ward Tray Runner", "Counter Cashier"],
+  Pharmacist: ["Chief Pharmacist", "Dispensing Pharmacist", "IPD Pharmacist", "Pharmacy Counter / Billing", "GRN / Store Clerk", "Pharmacy Helper"],
+  LabTech: ["Chief Pathologist", "Microbiologist", "Senior Lab Tech", "Junior Lab Tech", "In-House Phlebotomist", "Home Collection Runner", "Report Dispatch Desk"],
+  Nurse: ["Nursing Superintendent (Matron)", "ICU Sister / Brother", "OT Sister / Brother", "Ward Sister / Brother", "Casualty / ER Nurse"],
+  Doctor: ["Senior Consultant", "Visiting Consultant", "Resident Doctor (RMO)"],
+  Security: ["Security Supervisor", "Gate Guard"],
+  Housekeeping: ["Housekeeping Supervisor", "Ward Boy / Ayah", "BMW Handler"],
+};
+
 export function UsersPage({ users, session, onRefresh, notify }) {
   const [tab, setTab] = useState("users");
   const [rolePerms, setRolePerms] = useState([]);
@@ -23,8 +34,8 @@ export function UsersPage({ users, session, onRefresh, notify }) {
   const [roleFilter, setRoleFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
-  const [form, setForm] = useState({ username: "", full_name: "", email: "", phone: "", password: "", role: "Doctor", department: "", specialization: "" });
-  const [editForm, setEditForm] = useState({ full_name: "", role: "", department: "", specialization: "", phone: "", email: "", active: true, new_password: "" });
+  const [form, setForm] = useState({ username: "", full_name: "", email: "", phone: "", password: "", role: "Doctor", sub_role: "", department: "", specialization: "" });
+  const [editForm, setEditForm] = useState({ full_name: "", role: "", sub_role: "", department: "", specialization: "", phone: "", email: "", active: true, new_password: "" });
 
   const allowedCreateRoles = session.role === "SuperAdmin" ? ALL_ROLES : ALL_ROLES.filter((r) => r !== "SuperAdmin");
 
@@ -55,6 +66,7 @@ export function UsersPage({ users, session, onRefresh, notify }) {
     setEditForm({
       full_name: u.full_name || "",
       role: u.role || "Doctor",
+      sub_role: u.sub_role || "",
       department: u.department || "",
       specialization: u.specialization || "",
       phone: u.phone || "",
@@ -196,7 +208,7 @@ export function UsersPage({ users, session, onRefresh, notify }) {
               {filtered.map((u) => (
                 <tr key={u.id}>
                   <td><strong>{u.full_name}</strong><div className="muted" style={{ fontSize: 11 }}>{u.username}</div></td>
-                  <td><span className="badge badge-brand">{u.role}</span></td>
+                  <td><span className="badge badge-brand">{u.role}</span>{u.sub_role && <div className="muted" style={{ fontSize: 11 }}>{u.sub_role}</div>}</td>
                   <td>{u.department || "-"}{u.specialization ? <div className="muted" style={{ fontSize: 11 }}>{u.specialization}</div> : null}</td>
                   <td style={{ fontSize: 12 }}>{u.phone || "-"}<div className="muted" style={{ fontSize: 11 }}>{u.email}</div></td>
                   <td><StatusBadge status={u.active ? "Active" : "Suspended"} /></td>
@@ -230,8 +242,12 @@ export function UsersPage({ users, session, onRefresh, notify }) {
           </div>
           <div className="grid grid-2" style={{ gap: 10 }}>
             <Field label="Department"><input className="input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></Field>
-            <Field label="Specialization"><input className="input" value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} /></Field>
+            <Field label="Sub-Role">
+              <input className="input" list="subrole-list-new" value={form.sub_role} onChange={(e) => setForm({ ...form, sub_role: e.target.value })} placeholder="e.g. Head Cook / Platform Owner" />
+              <datalist id="subrole-list-new">{(SUB_ROLE_PRESETS[form.role] || []).map((s) => <option key={s} value={s} />)}</datalist>
+            </Field>
           </div>
+          <Field label="Specialization"><input className="input" value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} /></Field>
           <Field label="Initial Password (min 8 chars)"><input className="input" type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
           <button className="btn btn-primary" type="submit">Create Account</button>
         </form>
@@ -245,8 +261,12 @@ export function UsersPage({ users, session, onRefresh, notify }) {
           </div>
           <div className="grid grid-2" style={{ gap: 10 }}>
             <Field label="Department"><input className="input" value={editForm.department} onChange={(e) => setEditForm({ ...editForm, department: e.target.value })} /></Field>
-            <Field label="Specialization"><input className="input" value={editForm.specialization} onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })} /></Field>
+            <Field label="Sub-Role">
+              <input className="input" list="subrole-list-edit" value={editForm.sub_role} onChange={(e) => setEditForm({ ...editForm, sub_role: e.target.value })} placeholder="e.g. ICU Sister / Support Exec" />
+              <datalist id="subrole-list-edit">{(SUB_ROLE_PRESETS[editForm.role] || []).map((s) => <option key={s} value={s} />)}</datalist>
+            </Field>
           </div>
+          <Field label="Specialization"><input className="input" value={editForm.specialization} onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })} /></Field>
           <div className="grid grid-2" style={{ gap: 10 }}>
             <Field label="Phone"><input className="input" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></Field>
             <Field label="Email"><input className="input" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></Field>

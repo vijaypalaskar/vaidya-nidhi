@@ -36,10 +36,16 @@ func CanAccess(role, method, path string) bool {
 	if path == "/api/ops/notices" && method == http.MethodGet {
 		return role != ""
 	}
-	if (path == "/api/analytics/dashboard" || path == "/api/notifications/summary" || path == "/api/auth/change-password" || path == "/api/hr/holidays") && role != "" {
+	if (path == "/api/analytics/dashboard" || path == "/api/notifications/summary" || path == "/api/auth/change-password" || path == "/api/hr/holidays" || (path == "/api/settings/branding" && method == http.MethodGet) || (path == "/api/ops/tariffs" && method == http.MethodGet)) && role != "" {
 		if path == "/api/hr/holidays" && method != http.MethodGet {
 			return role == "HospitalAdmin" || role == "MedicalSuperintendent" || role == "HR"
 		}
+		return true
+	}
+	if strings.HasPrefix(path, "/api/ops/incidents") && role != "" && role != "Patient" && role != "Family" {
+		return true
+	}
+	if path == "/api/clinical/cdss/check" && (role == "Doctor" || role == "AssistantDoctor" || role == "Anesthetist" || role == "Pharmacist") {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/pharmacy/short-book") && (role == "Doctor" || role == "AssistantDoctor" || role == "Nurse" || role == "NursingHead") {

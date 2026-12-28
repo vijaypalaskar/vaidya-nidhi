@@ -400,3 +400,33 @@ paths:
   /api/clinical/patients/excel.xlsx:
     get:
       summary: Styled Excel export of Patients register
+  /api/ops/tariffs:
+    get:
+      summary: List Tariff & Surgery Package rates (Self / TPA / MJPJAY)
+    post:
+      summary: Create tariff or surgery package rate
+  /api/ops/incidents:
+    get:
+      summary: List NABH / NABL quality incidents & CAPA register
+    post:
+      summary: Report quality incident
+  /api/settings/branding:
+    get:
+      summary: Fetch Hospital Branding & Print Letterhead settings
+    put:
+      summary: Update Hospital Logo, GSTIN, NABH badge & brand color
+  /api/superadmin/overview:
+    get:
+      summary: SaaS Founder Control Plane (MRR, Hospitals, Patients, Users, Quotas)
+  /api/superadmin/subscriptions/{tenant_id}:
+    put:
+      summary: Update hospital plan tier, MRR, bed/user caps & feature flags
+  /api/clinical/patients/{id}/fhir-bundle:
+    get:
+      summary: Export HL7 FHIR R4 Bundle JSON (Patient + Encounters)
+  /api/clinical/cdss/check:
+    post:
+      summary: CDSS drug-drug interaction alert check
+  /api/public/hospitals/{slug}/kiosk-checkin:
+    post:
+      summary: Public lobby tablet self-check-in OPD token issuer

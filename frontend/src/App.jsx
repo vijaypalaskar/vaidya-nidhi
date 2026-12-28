@@ -1,10 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  ChevronDown, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen,
+  RefreshCw, Search, ShieldCheck, Sparkles, X,
+} from "lucide-react";
 import { request } from "./lib/api.js";
 import { languages, loadSavedLang, saveLang, t } from "./lib/i18n.js";
 import { flushDeltaSync, listPendingMutations } from "./lib/offlineSync.js";
 import { CommandPalette } from "./components/CommandPalette.jsx";
 import { NotificationBell, ProfileMenu } from "./components/TopbarMenus.jsx";
+import { NavIcon } from "./components/NavIcon.jsx";
+import { AppSwitcher } from "./components/AppSwitcher.jsx";
 import { flattenRoleItems, getRoleGroups } from "./config/roleApps.js";
+import { Patient360Drawer } from "./features/parity/Patient360Drawer.jsx";
 
 const OpdPage = lazy(() => import("./features/opd/OpdPage.jsx").then((m) => ({ default: m.OpdPage })));
 const DoctorEmrPage = lazy(() => import("./features/doctor/DoctorEmrPage.jsx").then((m) => ({ default: m.DoctorEmrPage })));
@@ -32,27 +39,32 @@ const PatientAppPages = lazy(() => import("./features/patient/PatientAppPages.js
 const RoleDashboard = lazy(() => import("./features/dashboard/RoleDashboard.jsx").then((m) => ({ default: m.RoleDashboard })));
 const HrExtrasPages = lazy(() => import("./features/hr/HrExtrasPages.jsx").then((m) => ({ default: m.HrExtrasPages })));
 const ModuleExtrasPages = lazy(() => import("./features/extras/ModuleExtrasPages.jsx").then((m) => ({ default: m.ModuleExtrasPages })));
-
-function currentShiftLabel() {
-  const h = new Date().getHours();
-  if (h >= 7 && h < 14) return "Morning Shift";
-  if (h >= 14 && h < 22) return "Evening Shift";
-  return "Night Shift";
-}
+const V15ParityPages = lazy(() => import("./features/parity/V15ParityPages.jsx").then((m) => ({ default: m.V15ParityPages })));
 
 function readHashId() {
-  const raw = String(window.location.hash || "").replace(/^#\/?/, "").trim();
-  return raw || "";
+  return String(window.location.hash || "").replace(/^#\/?/, "").trim();
+}
+
+function PageSkeleton() {
+  return (
+    <div className="grid" style={{ gap: 14 }}>
+      <div className="grid grid-4">
+        {[1, 2, 3, 4].map((i) => <div key={i} className="card"><div className="skeleton" style={{ width: "45%" }} /><div className="skeleton mt-1" style={{ height: 32, width: "70%" }} /></div>)}
+      </div>
+      <div className="card"><div className="skeleton" style={{ height: 220 }} /></div>
+    </div>
+  );
 }
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(() => readHashId() || "overview");
+  const [collapsed, setCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [sseLive, setSseLive] = useState(false);
+  const [patient360, setPatient360] = useState(null);
   const [lang, setLang] = useState(loadSavedLang);
   const [theme, setTheme] = useState(() => localStorage.getItem("vn_theme") || "light");
   const [online, setOnline] = useState(navigator.onLine);
@@ -85,23 +97,18 @@ export default function App() {
 
   function notify(msg) {
     setToast(msg);
-    setTimeout(() => setToast(""), 3800);
+    setTimeout(() => setToast(""), 3500);
   }
 
   function navigate(id) {
     setPage(id);
     setMenuOpen(false);
     const targetHash = `#/${id}`;
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
-    }
+    if (window.location.hash !== targetHash) window.location.hash = targetHash;
   }
 
   useEffect(() => {
-    const onHash = () => {
-      const h = readHashId();
-      if (h) setPage(h);
-    };
+    const onHash = () => { const h = readHashId(); if (h) setPage(h); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -118,6 +125,7 @@ export default function App() {
         setCmdOpen((cur) => !cur);
       } else if (e.key === "Escape") {
         setCmdOpen(false);
+        setPatient360(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -125,42 +133,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session || typeof EventSource === "undefined") {
-      setSseLive(false);
-      return undefined;
-    }
+    if (!session || typeof EventSource === "undefined") return undefined;
     const es = new EventSource("/api/events/stream");
-    es.addEventListener("connected", () => setSseLive(true));
-    es.addEventListener("tick", () => setSseLive(true));
     es.addEventListener("update", (ev) => {
-      setSseLive(true);
       try {
         const msg = JSON.parse(ev.data || "{}");
         if (msg.event) notify(`Live update: ${msg.event.replaceAll("_", " ")}`);
       } catch {}
     });
-    es.onerror = () => setSseLive(false);
     return () => es.close();
   }, [session?.username]);
 
   useEffect(() => {
     const onUp = () => {
       setOnline(true);
-      flushDeltaSync()
-        .then((r) => {
-          setPendingSync(0);
-          if (r.applied > 0) notify(`Synced ${r.applied} offline change(s)`);
-        })
-        .catch(() => {});
+      flushDeltaSync().then((r) => { setPendingSync(0); if (r.applied > 0) notify(`Synced ${r.applied} offline change(s)`); }).catch(() => {});
     };
     const onDown = () => setOnline(false);
     window.addEventListener("online", onUp);
     window.addEventListener("offline", onDown);
     listPendingMutations().then((m) => setPendingSync(m.length)).catch(() => {});
-    return () => {
-      window.removeEventListener("online", onUp);
-      window.removeEventListener("offline", onDown);
-    };
+    return () => { window.removeEventListener("online", onUp); window.removeEventListener("offline", onDown); };
   }, []);
 
   async function loadAll() {
@@ -201,36 +194,17 @@ export default function App() {
         soft(isAdmin || s.role === "HR", "/api/users"),
       ]);
       const v = (i, f) => (settled[i].status === "fulfilled" ? settled[i].value : f);
-      setKpi(v(0, {}));
-      setPatients(v(1, []));
-      setOpd(v(2, []));
-      setWards(v(3, []));
-      setAdmissions(v(4, []));
-      setOtList(v(5, []));
-      setIcuLogs(v(6, []));
-      setDiagnostics(v(7, []));
-      setBatches(v(8, []));
-      setIndents(v(9, []));
-      setNarcotics(v(10, []));
-      setPos(v(11, []));
-      setInvoices(v(12, []));
-      setLedger(v(13, []));
-      setPayouts(v(14, []));
-      setCanteen(v(15, []));
-      setContracts(v(16, []));
-      setCompliance(v(17, []));
-      setPacks(v(18, []));
-      setFiles(v(19, []));
-      setProviders(v(20, []));
-      setTenants(v(21, []));
-      setUsers(v(22, []));
+      setKpi(v(0, {})); setPatients(v(1, [])); setOpd(v(2, [])); setWards(v(3, []));
+      setAdmissions(v(4, [])); setOtList(v(5, [])); setIcuLogs(v(6, [])); setDiagnostics(v(7, []));
+      setBatches(v(8, [])); setIndents(v(9, [])); setNarcotics(v(10, [])); setPos(v(11, []));
+      setInvoices(v(12, [])); setLedger(v(13, [])); setPayouts(v(14, [])); setCanteen(v(15, []));
+      setContracts(v(16, [])); setCompliance(v(17, [])); setPacks(v(18, [])); setFiles(v(19, []));
+      setProviders(v(20, [])); setTenants(v(21, [])); setUsers(v(22, []));
 
       const allowedIds = roleItems.map((i) => i.id);
       const fromHash = readHashId();
       setPage((cur) => {
-        const next = (fromHash && allowedIds.includes(fromHash))
-          ? fromHash
-          : (allowedIds.includes(cur) ? cur : (allowedIds[0] || "overview"));
+        const next = (fromHash && allowedIds.includes(fromHash)) ? fromHash : (allowedIds.includes(cur) ? cur : (allowedIds[0] || "overview"));
         const target = `#/${next}`;
         if (window.location.hash !== target) window.location.hash = target;
         return next;
@@ -251,9 +225,7 @@ export default function App() {
       await request("/api/login", { method: "POST", body: JSON.stringify(Object.fromEntries(fd.entries())) });
       window.location.hash = "";
       await loadAll();
-    } catch (err) {
-      notify(err.message);
-    }
+    } catch (err) { notify(err.message); }
   }
 
   async function quickLogin(tenant_slug, username) {
@@ -261,9 +233,7 @@ export default function App() {
       await request("/api/login", { method: "POST", body: JSON.stringify({ tenant_slug, username, password: "Vaidya@2026" }) });
       window.location.hash = "";
       await loadAll();
-    } catch (err) {
-      notify(err.message);
-    }
+    } catch (err) { notify(err.message); }
   }
 
   async function handleLogout() {
@@ -281,12 +251,14 @@ export default function App() {
   );
 
   if (loading) {
-    return <div className="login-wrap"><div className="card">Loading Vaidya Nidhi...</div></div>;
+    return <div style={{ padding: 32 }}><PageSkeleton /></div>;
   }
 
+  // Split-Screen Modern Enterprise Login Hero
   if (!session) {
     const demoLogins = [
-      { label: "Admin", slug: "endoworld", user: "endo.admin" },
+      { label: "Hospital Admin", slug: "endoworld", user: "endo.admin" },
+      { label: "Super Admin", slug: "platform", user: "super.admin" },
       { label: "HR & Payroll", slug: "endoworld", user: "hr.ewh" },
       { label: "Doctor", slug: "endoworld", user: "dr.deshmukh" },
       { label: "Front Desk", slug: "endoworld", user: "frontdesk.ewh" },
@@ -294,54 +266,84 @@ export default function App() {
       { label: "Pharmacy", slug: "endoworld", user: "pharma.ewh" },
       { label: "Billing", slug: "endoworld", user: "billing.ewh" },
       { label: "Canteen", slug: "endoworld", user: "canteen.ewh" },
-      { label: "Lab", slug: "endoworld", user: "lab.ewh" },
+      { label: "Pathology", slug: "endoworld", user: "lab.ewh" },
       { label: "Security", slug: "endoworld", user: "guard.ewh" },
       { label: "Housekeeping", slug: "endoworld", user: "hk.ewh" },
       { label: "Patient", slug: "endoworld", user: "patient.demo" },
-      { label: "Super Admin", slug: "platform", user: "super.admin" },
     ];
     return (
-      <div className="login-wrap">
-        <div className="card login-card" style={{ width: "min(480px, 94vw)" }}>
-          <div className="brand" style={{ border: "none", paddingBottom: 0 }}>
-            <div className="brand-mark">VN</div>
+      <div className="login-split">
+        <section className="login-hero">
+          <div className="row" style={{ gap: 12 }}>
+            <div className="brand-mark" style={{ width: 42, height: 42, fontSize: 15 }}>VN</div>
             <div>
-              <div className="brand-name">Vaidya Nidhi</div>
-              <div className="brand-sub">{t(lang, "brand_sub")} · Chhatrapati Sambhajinagar</div>
+              <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.02em" }}>Vaidya Nidhi</div>
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>Multi-Tenant Hospital Operating System</div>
             </div>
           </div>
-          <form onSubmit={handleLogin} className="grid mt-2" style={{ gap: 12 }}>
-            <div>
-              <label className="field-label">Hospital Code</label>
-              <input className="input" name="tenant_slug" placeholder="endoworld" defaultValue="endoworld" />
+
+          <div style={{ maxWidth: 460 }}>
+            <div className="badge" style={{ background: "rgba(45,212,191,0.16)", color: "#2dd4bf", marginBottom: 16 }}>
+              <Sparkles size={12} /> Built for Modern Indian Hospitals
             </div>
-            <div>
-              <label className="field-label">Username</label>
-              <input className="input" name="username" required defaultValue="endo.admin" />
-            </div>
-            <div>
-              <label className="field-label">Password</label>
-              <input className="input" name="password" type="password" required defaultValue="Vaidya@2026" />
-            </div>
-            <button className="btn btn-primary mt-1" type="submit">{t(lang, "sign_in")}</button>
-          </form>
-          <div className="mt-3" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-            <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>Quick Demo Login (1 click):</div>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-              {demoLogins.map((d) => (
-                <button
-                  key={d.user}
-                  type="button"
-                  className={`btn ${d.user === "hr.ewh" ? "btn-primary" : ""}`}
-                  style={{ fontSize: 12, padding: "5px 10px" }}
-                  onClick={() => quickLogin(d.slug, d.user)}
-                >
-                  {d.label}
-                </button>
-              ))}
+            <h1 style={{ fontSize: 38, lineHeight: 1.12, fontWeight: 800, color: "#fff" }}>
+              Run every ward, pharmacy, kitchen & payroll on one calm platform.
+            </h1>
+            <p style={{ color: "#94a3b8", fontSize: 14.5, marginTop: 14, lineHeight: 1.6 }}>
+              Offline-first speed, Marathi/Hindi/English AI voice notes, formula-driven payroll with biometric sync, NABH safety, FHIR R4, and multi-hospital SaaS control.
+            </p>
+            <div className="grid grid-3 mt-3" style={{ gap: 10 }}>
+              <div className="login-hero-stat"><div style={{ fontSize: 22, fontWeight: 800, color: "#2dd4bf" }}>30+</div><div style={{ fontSize: 11, color: "#94a3b8" }}>Roles & Sub-Roles</div></div>
+              <div className="login-hero-stat"><div style={{ fontSize: 22, fontWeight: 800, color: "#2dd4bf" }}>10</div><div style={{ fontSize: 11, color: "#94a3b8" }}>Specialty Packs</div></div>
+              <div className="login-hero-stat"><div style={{ fontSize: 22, fontWeight: 800, color: "#2dd4bf" }}>ABDM</div><div style={{ fontSize: 11, color: "#94a3b8" }}>FHIR R4 & NABH</div></div>
             </div>
           </div>
-        </div>
+
+          <div className="row" style={{ gap: 16, fontSize: 12, color: "#64748b" }}>
+            <span className="row" style={{ gap: 5 }}><ShieldCheck size={14} color="#2dd4bf" /> Strict Tenant Isolation</span>
+            <span>·</span>
+            <span>Chhatrapati Sambhajinagar Demo Edition</span>
+          </div>
+        </section>
+
+        <section className="login-form-side">
+          <div className="card login-card">
+            <h2 style={{ fontSize: 22 }}>Sign in to your workspace</h2>
+            <p className="muted mt-1">Enter your hospital code and staff credentials</p>
+            <form onSubmit={handleLogin} className="grid mt-3" style={{ gap: 12 }}>
+              <div>
+                <label className="field-label">Hospital Code</label>
+                <input className="input" name="tenant_slug" placeholder="endoworld" defaultValue="endoworld" />
+              </div>
+              <div>
+                <label className="field-label">Username</label>
+                <input className="input" name="username" required defaultValue="endo.admin" />
+              </div>
+              <div>
+                <label className="field-label">Password</label>
+                <input className="input" name="password" type="password" required defaultValue="Vaidya@2026" />
+              </div>
+              <button className="btn btn-primary mt-1" type="submit" style={{ padding: "10px" }}>{t(lang, "sign_in")}</button>
+            </form>
+
+            <details className="mt-3" open style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              <summary className="muted" style={{ fontSize: 12, cursor: "pointer", fontWeight: 600 }}>Quick Demo Access (1 click)</summary>
+              <div className="row mt-2" style={{ gap: 6, flexWrap: "wrap" }}>
+                {demoLogins.map((d) => (
+                  <button
+                    key={d.user}
+                    type="button"
+                    className={`btn ${d.user === "endo.admin" ? "btn-primary" : ""}`}
+                    style={{ fontSize: 11.5, padding: "4px 9px" }}
+                    onClick={() => quickLogin(d.slug, d.user)}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </details>
+          </div>
+        </section>
         {toast && <div className="toast-float">{toast}</div>}
       </div>
     );
@@ -349,25 +351,30 @@ export default function App() {
 
   const p = activeItem.props || {};
   const view = activeItem.view;
+  const isAdminLike = ["SuperAdmin", "HospitalAdmin", "MedicalSuperintendent"].includes(session.role);
+  const inSubApp = isAdminLike && activeItem.group === "Department App";
 
   return (
     <div className="shell">
       <div className={`sidebar-backdrop ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
-      <aside className={`sidebar ${menuOpen ? "mobile-open" : ""}`} style={{ display: "flex", flexDirection: "column" }}>
+      <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${menuOpen ? "mobile-open" : ""}`}>
         <div className="brand between">
-          <div className="row" style={{ flexWrap: "nowrap" }}>
+          <div className="row" style={{ flexWrap: "nowrap", minWidth: 0 }}>
             <div className="brand-mark">VN</div>
-            <div>
+            <div className="brand-text" style={{ minWidth: 0 }}>
               <div className="brand-name">Vaidya Nidhi</div>
               <div className="brand-sub">{session.tenant_name}</div>
             </div>
           </div>
-          <button className="btn mobile-menu-btn" type="button" onClick={() => setMenuOpen(false)}>✕</button>
+          <button className="sidebar-collapse-btn" type="button" title={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((c) => !c)}>
+            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+          <button className="btn mobile-menu-btn btn-icon" type="button" onClick={() => setMenuOpen(false)}><X size={16} /></button>
         </div>
 
         <div className="sidebar-scroll">
           {roleGroups.map((g) => {
-            const isCollapsed = Boolean(collapsedGroups[g.group]);
+            const isGroupCollapsed = Boolean(collapsedGroups[g.group]);
             return (
               <div key={g.group} className="nav-group">
                 <button
@@ -376,17 +383,18 @@ export default function App() {
                   onClick={() => setCollapsedGroups((prev) => ({ ...prev, [g.group]: !prev[g.group] }))}
                 >
                   <span>{g.group}</span>
-                  <span>{isCollapsed ? "▸" : "▾"}</span>
+                  {isGroupCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                 </button>
-                {!isCollapsed && g.items.map((item) => (
+                {!isGroupCollapsed && g.items.map((item) => (
                   <button
                     key={item.id}
                     type="button"
+                    title={item.label}
                     className={`nav-btn ${activeItem.id === item.id ? "active" : ""}`}
                     onClick={() => navigate(item.id)}
                   >
-                    <span>{item.icon}</span>
-                    <span>{item.label}</span>
+                    <NavIcon id={item.id} view={item.view} size={16} />
+                    <span className="nav-label">{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -394,46 +402,56 @@ export default function App() {
           })}
         </div>
 
-        <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-          <div style={{ fontWeight: 600, fontSize: 12.5 }}>{session.full_name}</div>
-          <div className="muted" style={{ fontSize: 11.5 }}>{session.sub_role || session.role}{session.department ? ` · ${session.department}` : ""}</div>
-          <button className="btn mt-2" style={{ width: "100%" }} onClick={handleLogout}>{t(lang, "sign_out")}</button>
+        <div className="sidebar-footer">
+          <div className="sidebar-user-meta">
+            <div style={{ fontWeight: 600, fontSize: 12.5, color: "#f1f5f9", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{session.full_name}</div>
+            <div style={{ fontSize: 11, color: "#94a3b8" }}>{session.sub_role || session.role}</div>
+          </div>
         </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <div className="row">
-            <button className="btn mobile-menu-btn" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
-            <div>
-              <div className="breadcrumb">
-                <span>{activeItem.group}</span>
-                <span>›</span>
-                <strong>{activeItem.label}</strong>
+          <div className="row" style={{ gap: 10, minWidth: 0, flexWrap: "nowrap" }}>
+            <button className="btn mobile-menu-btn btn-icon" type="button" onClick={() => setMenuOpen(true)}><Menu size={17} /></button>
+            {inSubApp && (
+              <button type="button" className="btn" style={{ padding: "4px 9px", fontSize: 11.5 }} onClick={() => navigate("overview")}>← Admin</button>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div className="breadcrumb" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                <span>{activeItem.group}</span> <span>/</span> <strong style={{ color: "var(--ink)" }}>{activeItem.label}</strong>
               </div>
-              <h2 style={{ marginTop: 2 }}>{activeItem.icon} {activeItem.label}</h2>
             </div>
           </div>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <span className="shift-pill">🕐 {currentShiftLabel()}{sseLive ? " · Live" : ""}</span>
-            <button className="btn" type="button" onClick={() => setCmdOpen(true)}>🔍 {t(lang, "cmd_k")}</button>
-            <span className={`badge ${online ? "badge-ok" : "badge-warn"}`}>
-              {online ? t(lang, "online") : t(lang, "offline")} {pendingSync > 0 ? `(${pendingSync})` : ""}
+
+          <button type="button" className="topbar-search" onClick={() => setCmdOpen(true)}>
+            <Search size={14} />
+            <span>Search patients or pages...</span>
+            <span className="kbd">Ctrl K</span>
+          </button>
+
+          <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+            <span className={`badge ${online ? "badge-ok" : "badge-warn"}`} style={{ fontSize: 10.5 }}>
+              {online ? "Live" : `Offline ${pendingSync}`}
             </span>
-            <select className="input" style={{ width: "auto" }} value={lang} onChange={(e) => { setLang(e.target.value); saveLang(e.target.value); }}>
-              {languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
-            <button className="btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
-              {theme === "light" ? "🌙 Dark" : "☀️ Light"}
-            </button>
+            {isAdminLike && <AppSwitcher onNavigate={navigate} />}
             <NotificationBell onNavigate={navigate} />
-            <button className="btn btn-primary" onClick={loadAll}>↻ Sync</button>
-            <ProfileMenu session={session} onLogout={handleLogout} notify={notify} />
+            <button type="button" className="btn btn-icon btn-ghost" title="Refresh data" onClick={loadAll}><RefreshCw size={15} /></button>
+            <ProfileMenu
+              session={session}
+              theme={theme}
+              lang={lang}
+              languages={languages}
+              onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+              onChangeLang={(c) => { setLang(c); saveLang(c); }}
+              onLogout={handleLogout}
+              notify={notify}
+            />
           </div>
         </header>
 
         <main className="content">
-          <Suspense fallback={<div className="card muted">Loading page...</div>}>
+          <Suspense fallback={<PageSkeleton />}>
             {(view === "overview" || view === "dashboard") && !["Patient", "Family"].includes(session.role) && (
               <RoleDashboard
                 session={session}
@@ -446,6 +464,7 @@ export default function App() {
             {view === "hr" && <HrAppPages section={p.section || "dashboard"} unitScope={p.unitScope || ""} session={session} notify={notify} />}
             {view === "hrextras" && <HrExtrasPages section={p.section || "history"} session={session} notify={notify} />}
             {view === "extras" && <ModuleExtrasPages mode={p.mode || "wastage"} notify={notify} />}
+            {view === "parity" && <V15ParityPages section={p.section || "tariffs"} session={session} notify={notify} />}
             {view === "myspace" && <MySpacePages section={p.section || "my_attendance"} session={session} notify={notify} />}
             {view === "patient" && <PatientAppPages section={p.section || "home"} session={session} />}
             {view === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((x) => x + 1)} notify={notify} />}
@@ -475,15 +494,13 @@ export default function App() {
       <CommandPalette
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
-        navItems={roleItems.map((i) => ({ id: i.id, icon: i.icon, label: `${i.group} › ${i.label}` }))}
+        navItems={roleItems.map((i) => ({ id: i.id, icon: "", label: `${i.group} › ${i.label}` }))}
         patients={patients}
         onNavigate={(id) => navigate(id)}
-        onSelectPatient={(pt) => {
-          notify(`Selected ${pt.full_name} (${pt.uhid})`);
-          const opdItem = roleItems.find((i) => i.view === "opd");
-          navigate(opdItem ? opdItem.id : roleItems[0]?.id || "overview");
-        }}
+        onSelectPatient={(pt) => setPatient360(pt)}
       />
+
+      <Patient360Drawer patient={patient360} onClose={() => setPatient360(null)} />
 
       {toast && <div className="toast-float">{toast}</div>}
     </div>
