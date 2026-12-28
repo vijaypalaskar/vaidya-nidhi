@@ -58,8 +58,15 @@ export function RoleDashboard({ session, kpi = {}, admissions = [], quickActions
         <div className="between" style={{ gap: 8 }}>
           <div>
             <h3 style={{ margin: 0 }}>Welcome, {session.full_name}</h3>
-            <div className="muted" style={{ fontSize: 12.5 }}>
-              {session.sub_role || role}{session.department ? ` · ${session.department}` : ""} · {session.tenant_name}
+            <div className="row mt-1" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="muted" style={{ fontSize: 12.5 }}>
+                {session.sub_role || role}{session.department ? ` · ${session.department}` : ""} · {session.tenant_name}
+              </span>
+              {session.plan_name && session.tenant_slug !== "platform" && !isGP && (
+                <span className={`badge ${session.license_type === "OneTime" ? "badge-ok" : session.license_type === "Lease" ? "badge-warn" : "badge-brand"}`} style={{ fontSize: 10.5 }}>
+                  {session.plan_name} · {session.license_type === "OneTime" ? "One-Time + AMC" : session.license_type === "Lease" ? "Lease" : "SaaS"}
+                </span>
+              )}
             </div>
           </div>
           {isGP && (

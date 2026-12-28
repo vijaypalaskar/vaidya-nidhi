@@ -2218,6 +2218,38 @@ FROM tenants WHERE slug IN ('medstore', 'caremed', 'leasemed')
 ON CONFLICT (tenant_id, asset_tag) DO NOTHING;
 `,
 	},
+	{
+		version: 21,
+		name:    "v22_catalog_licensing_defaults_and_clean_names",
+		sql: `
+-- Add editable default One-Time, Annual AMC, Lease Monthly & Security Deposit fees to saas_plans catalog
+ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS one_time_inr NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS amc_annual_inr NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS lease_monthly_inr NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS lease_deposit_inr NUMERIC(12,2) NOT NULL DEFAULT 0;
+
+UPDATE saas_plans SET one_time_inr=150000, amc_annual_inr=22000, lease_monthly_inr=9500,  lease_deposit_inr=25000 WHERE plan_key='Starter';
+UPDATE saas_plans SET one_time_inr=250000, amc_annual_inr=36000, lease_monthly_inr=18000, lease_deposit_inr=50000 WHERE plan_key='Pro';
+UPDATE saas_plans SET one_time_inr=350000, amc_annual_inr=48000, lease_monthly_inr=28000, lease_deposit_inr=75000 WHERE plan_key='Enterprise';
+UPDATE saas_plans SET one_time_inr=45000,  amc_annual_inr=8000,  lease_monthly_inr=3500,  lease_deposit_inr=10000 WHERE plan_key='PharmacyLite';
+UPDATE saas_plans SET one_time_inr=75000,  amc_annual_inr=12000, lease_monthly_inr=6000,  lease_deposit_inr=18000 WHERE plan_key='PharmacyPro';
+
+-- Replace demo parenthetical tags in tenant & user display names with clean real-world names
+UPDATE tenants SET name = 'Siddharth Hospital'         WHERE slug = 'siddharth';
+UPDATE tenants SET name = 'CityLife Hospital'          WHERE slug = 'citylife';
+UPDATE tenants SET name = 'CarePlus Medical'           WHERE slug = 'caremed';
+UPDATE tenants SET name = 'Metro Pharmacy'             WHERE slug = 'leasemed';
+UPDATE tenants SET name = 'Apex Care Hospital'         WHERE slug = 'apexcare';
+UPDATE tenants SET name = 'Shree Ganesh Medical Store' WHERE slug = 'medstore';
+
+UPDATE user_accounts SET full_name = 'Siddharth Hospital Admin' WHERE username = 'siddharth.admin';
+UPDATE user_accounts SET full_name = 'CityLife Hospital Admin'  WHERE username = 'citylife.admin';
+UPDATE user_accounts SET full_name = 'CarePlus Store Admin'     WHERE username = 'caremed.admin';
+UPDATE user_accounts SET full_name = 'Metro Pharmacy Admin'     WHERE username = 'leasemed.admin';
+UPDATE user_accounts SET full_name = 'Apex Care Admin'          WHERE username = 'apex.admin';
+UPDATE user_accounts SET full_name = 'Khandagle Hospital Admin' WHERE username = 'khandagle.admin';
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

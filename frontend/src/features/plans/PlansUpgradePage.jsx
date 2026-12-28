@@ -168,6 +168,13 @@ export function PlansUpgradePage({ session, onRefresh, notify }) {
       </div>
 
       {/* Clear Comparison: One-Time + AMC vs SaaS vs Lease / Rent */}
+      {(() => {
+        const catPlans = plans.filter((p) => (p.plan_category || "hospital") === category);
+        const otVals = catPlans.map((p) => Number(p.one_time_inr || 0)).filter((v) => v > 0);
+        const lmVals = catPlans.map((p) => Number(p.lease_monthly_inr || 0)).filter((v) => v > 0);
+        const moVals = catPlans.map((p) => Number(p.monthly_inr || 0)).filter((v) => v > 0);
+        const fmtRange = (arr, suffix = "") => arr.length ? `₹${Math.min(...arr).toLocaleString("en-IN")}–₹${Math.max(...arr).toLocaleString("en-IN")}${suffix}` : "Custom";
+        return (
       <div className="card table-wrap">
         <h3>Compare Licensing Models: One-Time + AMC vs SaaS vs Lease / Rent</h3>
         <table className="mt-2" style={{ fontSize: 12.5 }}>
@@ -185,8 +192,8 @@ export function PlansUpgradePage({ session, onRefresh, notify }) {
             <tr style={isOneTime ? { background: "rgba(22,163,74,0.06)" } : undefined}>
               <td><strong>One-Time + Annual AMC</strong> {isOneTime && <span className="badge badge-ok">Your Model</span>}</td>
               <td>Established hospitals & medicals wanting CapEx purchase</td>
-              <td>₹75k–₹3.5L one-time</td>
-              <td>~12–15% AMC/yr after Year 1</td>
+              <td>{fmtRange(otVals)} one-time</td>
+              <td>Annual AMC (~12–15%/yr)</td>
               <td>Included while AMC is active</td>
               <td>Perpetual license to use; renew AMC for updates</td>
             </tr>
@@ -194,7 +201,7 @@ export function PlansUpgradePage({ session, onRefresh, notify }) {
               <td><strong>SaaS Subscription</strong> {!isOneTime && !isLease && <span className="badge badge-brand">Your Model</span>}</td>
               <td>Growing clinics & chains preferring low startup cost</td>
               <td>₹0 setup (demo)</td>
-              <td>Monthly / Annual (~17% off)</td>
+              <td>{fmtRange(moVals, "/mo")} (annual ~17% off)</td>
               <td>Always included (auto-updates)</td>
               <td>Cancel or upgrade anytime; data export anytime</td>
             </tr>
@@ -202,13 +209,15 @@ export function PlansUpgradePage({ session, onRefresh, notify }) {
               <td><strong>Lease / Rent</strong> {isLease && <span className="badge badge-warn">Your Model</span>}</td>
               <td>Rented premises, pilot hospitals & leased pharmacies</td>
               <td>Refundable deposit</td>
-              <td>Fixed monthly rent / lease</td>
+              <td>{fmtRange(lmVals, "/mo")}</td>
               <td>Included during lease term</td>
               <td>Fixed lock-in (6–12 mo); option to convert to One-Time</td>
             </tr>
           </tbody>
         </table>
       </div>
+        );
+      })()}
 
       {/* Plan Category Switcher */}
       <div className="row" style={{ gap: 6 }}>

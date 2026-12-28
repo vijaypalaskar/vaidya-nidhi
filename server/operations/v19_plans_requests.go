@@ -99,6 +99,8 @@ func (h *handler) listPlanCatalog(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0)
 	rows, err := h.Pool.Query(r.Context(), `
 		SELECT plan_key, display_name, tagline, monthly_inr::float8, annual_inr::float8,
+		       COALESCE(one_time_inr, 0)::float8, COALESCE(amc_annual_inr, 0)::float8,
+		       COALESCE(lease_monthly_inr, 0)::float8, COALESCE(lease_deposit_inr, 0)::float8,
 		       max_beds, max_users, max_specialties, ai_monthly_quota, features, sort_order,
 		       COALESCE(plan_category, 'hospital')
 		FROM saas_plans ORDER BY sort_order ASC, plan_key ASC
@@ -110,13 +112,15 @@ func (h *handler) listPlanCatalog(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var key, name, tag, cat string
-		var mo, yr float64
+		var mo, yr, ot, amc, lm, ld float64
 		var mb, mu, ms, aq, so int
 		var feats json.RawMessage
-		if rows.Scan(&key, &name, &tag, &mo, &yr, &mb, &mu, &ms, &aq, &feats, &so, &cat) == nil {
+		if rows.Scan(&key, &name, &tag, &mo, &yr, &ot, &amc, &lm, &ld, &mb, &mu, &ms, &aq, &feats, &so, &cat) == nil {
 			out = append(out, map[string]any{
 				"plan_key": key, "display_name": name, "tagline": tag,
 				"monthly_inr": mo, "annual_inr": yr,
+				"one_time_inr": ot, "amc_annual_inr": amc,
+				"lease_monthly_inr": lm, "lease_deposit_inr": ld,
 				"max_beds": mb, "max_users": mu, "max_specialties": ms,
 				"ai_monthly_quota": aq, "features": feats, "sort_order": so,
 				"plan_category": cat,
@@ -134,15 +138,19 @@ func (h *handler) updatePlanCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	key := strings.TrimSpace(r.PathValue("plan_key"))
 	var in struct {
-		DisplayName    string   `json:"display_name"`
-		Tagline        string   `json:"tagline"`
-		MonthlyINR     float64  `json:"monthly_inr"`
-		AnnualINR      float64  `json:"annual_inr"`
-		MaxBeds        int      `json:"max_beds"`
-		MaxUsers       int      `json:"max_users"`
-		MaxSpecialties int      `json:"max_specialties"`
-		AIMonthlyQuota int      `json:"ai_monthly_quota"`
-		Features       []string `json:"features"`
+		DisplayName     string   `json:"display_name"`
+		Tagline         string   `json:"tagline"`
+		MonthlyINR      float64  `json:"monthly_inr"`
+		AnnualINR       float64  `json:"annual_inr"`
+		OneTimeINR      float64  `json:"one_time_inr"`
+		AMCAnnualINR    float64  `json:"amc_annual_inr"`
+		LeaseMonthlyINR float64  `json:"lease_monthly_inr"`
+		LeaseDepositINR float64  `json:"lease_deposit_inr"`
+		MaxBeds         int      `json:"max_beds"`
+		MaxUsers        int      `json:"max_users"`
+		MaxSpecialties  int      `json:"max_specialties"`
+		AIMonthlyQuota  int      `json:"ai_monthly_quota"`
+		Features        []string `json:"features"`
 	}
 	if !platform.DecodeJSON(w, r, 16<<10, &in) {
 		return
@@ -153,18 +161,22 @@ func (h *handler) updatePlanCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := h.Pool.Exec(r.Context(), `
 		UPDATE saas_plans
-		SET display_name     = COALESCE(NULLIF($2,''), display_name),
-		    tagline          = COALESCE(NULLIF($3,''), tagline),
-		    monthly_inr      = CASE WHEN $4 > 0 THEN $4 ELSE monthly_inr END,
-		    annual_inr       = CASE WHEN $5 > 0 THEN $5 ELSE annual_inr END,
-		    max_beds         = CASE WHEN $6 > 0 THEN $6 ELSE max_beds END,
-		    max_users        = CASE WHEN $7 > 0 THEN $7 ELSE max_users END,
-		    max_specialties  = CASE WHEN $8 > 0 THEN $8 ELSE max_specialties END,
-		    ai_monthly_quota = CASE WHEN $9 > 0 THEN $9 ELSE ai_monthly_quota END,
-		    features         = COALESCE($10::jsonb, features),
-		    updated_at       = NOW()
+		SET display_name      = COALESCE(NULLIF($2,''), display_name),
+		    tagline           = COALESCE(NULLIF($3,''), tagline),
+		    monthly_inr       = CASE WHEN $4 > 0 THEN $4 ELSE monthly_inr END,
+		    annual_inr        = CASE WHEN $5 > 0 THEN $5 ELSE annual_inr END,
+		    one_time_inr      = CASE WHEN $6 >= 0 THEN $6 ELSE one_time_inr END,
+		    amc_annual_inr    = CASE WHEN $7 >= 0 THEN $7 ELSE amc_annual_inr END,
+		    lease_monthly_inr = CASE WHEN $8 >= 0 THEN $8 ELSE lease_monthly_inr END,
+		    lease_deposit_inr = CASE WHEN $9 >= 0 THEN $9 ELSE lease_deposit_inr END,
+		    max_beds          = CASE WHEN $10 > 0 THEN $10 ELSE max_beds END,
+		    max_users         = CASE WHEN $11 > 0 THEN $11 ELSE max_users END,
+		    max_specialties   = CASE WHEN $12 >= 0 THEN $12 ELSE max_specialties END,
+		    ai_monthly_quota  = CASE WHEN $13 > 0 THEN $13 ELSE ai_monthly_quota END,
+		    features          = COALESCE($14::jsonb, features),
+		    updated_at        = NOW()
 		WHERE plan_key = $1
-	`, key, in.DisplayName, in.Tagline, in.MonthlyINR, in.AnnualINR, in.MaxBeds, in.MaxUsers, in.MaxSpecialties, in.AIMonthlyQuota, featJSON)
+	`, key, in.DisplayName, in.Tagline, in.MonthlyINR, in.AnnualINR, in.OneTimeINR, in.AMCAnnualINR, in.LeaseMonthlyINR, in.LeaseDepositINR, in.MaxBeds, in.MaxUsers, in.MaxSpecialties, in.AIMonthlyQuota, featJSON)
 	if err != nil {
 		platform.DatabaseError(h.Logger, w, "update plan", err)
 		return

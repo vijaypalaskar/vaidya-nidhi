@@ -106,6 +106,16 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 		RazorpayAccountID string   `json:"razorpay_account_id"`
 		ReceiptPrefix     string   `json:"receipt_prefix"`
 		Plan              string   `json:"plan"`
+		LicenseType       string   `json:"license_type"`
+		MRRINR            float64  `json:"mrr_inr"`
+		OneTimeFeeINR     float64  `json:"one_time_fee_inr"`
+		AMCAnnualINR      float64  `json:"amc_annual_inr"`
+		AMCValidUntil     string   `json:"amc_valid_until"`
+		LeaseMonthlyINR   float64  `json:"lease_monthly_inr"`
+		LeaseDepositINR   float64  `json:"lease_deposit_inr"`
+		LeaseEndDate      string   `json:"lease_end_date"`
+		LeaseLockinMonths int      `json:"lease_lockin_months"`
+		LeaseNote         string   `json:"lease_note"`
 		TenantType        string   `json:"tenant_type"`
 		DrugLicenseNo     string   `json:"drug_license_no"`
 		Specialties       []string `json:"specialties"`
@@ -130,29 +140,113 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 	if in.ReceiptPrefix == "" {
 		in.ReceiptPrefix = strings.ToUpper(slug[:min(3, len(slug))])
 	}
-	if in.Plan == "" {
-		in.Plan = "Pro"
-	}
 	if in.TenantType == "" {
 		in.TenantType = "hospital"
 	}
+	if in.Plan == "" {
+		if in.TenantType == "pharmacy_partner" {
+			in.Plan = "PharmacyPro"
+		} else {
+			in.Plan = "Pro"
+		}
+	}
+	if in.LicenseType != "OneTime" && in.LicenseType != "Lease" {
+		in.LicenseType = "Subscription"
+	}
+	if in.LeaseLockinMonths <= 0 {
+		in.LeaseLockinMonths = 12
+	}
+
+	// Pull defaults directly from saas_plans catalog so newly onboarded tenants always stay synced
+	var pMonthly, pOneTime, pAMC, pLeaseMo, pLeaseDep float64
+	var pBeds, pUsers, pAI = 100, 100, 2000
+	_ = h.Pool.QueryRow(r.Context(), `
+		SELECT monthly_inr::float8, COALESCE(one_time_inr,0)::float8, COALESCE(amc_annual_inr,0)::float8,
+		       COALESCE(lease_monthly_inr,0)::float8, COALESCE(lease_deposit_inr,0)::float8,
+		       max_beds, max_users, ai_monthly_quota
+		FROM saas_plans WHERE plan_key = $1
+	`, in.Plan).Scan(&pMonthly, &pOneTime, &pAMC, &pLeaseMo, &pLeaseDep, &pBeds, &pUsers, &pAI)
+
+	if in.LicenseType == "Subscription" && in.MRRINR <= 0 {
+		in.MRRINR = pMonthly
+	}
+	if in.LicenseType == "OneTime" {
+		if in.OneTimeFeeINR <= 0 {
+			in.OneTimeFeeINR = pOneTime
+		}
+		if in.AMCAnnualINR <= 0 {
+			in.AMCAnnualINR = pAMC
+		}
+	}
+	if in.LicenseType == "Lease" {
+		if in.LeaseMonthlyINR <= 0 {
+			in.LeaseMonthlyINR = pLeaseMo
+		}
+		if in.LeaseDepositINR <= 0 {
+			in.LeaseDepositINR = pLeaseDep
+		}
+	}
+
 	var tid string
 	err := h.Pool.QueryRow(r.Context(), `
 		INSERT INTO tenants (slug, name, custom_domain, city, theme_primary, theme_accent, abdm_hip_id, razorpay_account_id, receipt_prefix, plan, tenant_type, drug_license_no)
 		VALUES ($1, $2, NULLIF($3,''), $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id::text
-	`, slug, strings.TrimSpace(in.Name), strings.TrimSpace(in.CustomDomain), in.City, in.ThemePrimary, in.ThemeAccent, in.ABDMHipID, in.RazorpayAccountID, in.ReceiptPrefix, in.Plan, in.TenantType, in.DrugLicenseNo).Scan(&tid)
+	`, slug, strings.TrimSpace(in.Name), strings.TrimSpace(in.CustomDomain), in.City, in.ThemePrimary, in.ThemeAccent, in.ABDMHipID, in.RazorpayAccountID, in.ReceiptPrefix, in.Plan, in.TenantType, strings.TrimSpace(in.DrugLicenseNo)).Scan(&tid)
 	if err != nil {
 		platform.WriteError(w, http.StatusConflict, "tenant slug or custom domain already exists")
 		return
 	}
+
+	var amcDate, leaseEnd any
+	if strings.TrimSpace(in.AMCValidUntil) != "" {
+		amcDate = strings.TrimSpace(in.AMCValidUntil)
+	}
+	if strings.TrimSpace(in.LeaseEndDate) != "" {
+		leaseEnd = strings.TrimSpace(in.LeaseEndDate)
+	}
+	var mrrPaise, otPaise, amcPaise, lMoPaise, lDepPaise int64
+	switch in.LicenseType {
+	case "OneTime":
+		otPaise = int64(in.OneTimeFeeINR * 100)
+		amcPaise = int64(in.AMCAnnualINR * 100)
+	case "Lease":
+		lMoPaise = int64(in.LeaseMonthlyINR * 100)
+		lDepPaise = int64(in.LeaseDepositINR * 100)
+	default:
+		mrrPaise = int64(in.MRRINR * 100)
+	}
+	_, _ = h.Pool.Exec(r.Context(), `
+		INSERT INTO saas_subscriptions (
+			tenant_id, plan_name, license_type, mrr_paise, one_time_fee_paise, amc_annual_paise, amc_valid_until,
+			lease_monthly_paise, lease_deposit_paise, lease_start_date, lease_end_date, lease_lockin_months, lease_note,
+			max_beds, max_users, ai_monthly_quota, feature_flags
+		)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::date, $8, $9, CURRENT_DATE, $10::date, $11, $12, $13, $14, $15, '{"canteen":true,"blood_bank":true,"biometric":true,"whatsapp_bot":true,"kiosk":true}'::jsonb)
+		ON CONFLICT (tenant_id) DO NOTHING
+	`, tid, in.Plan, in.LicenseType, mrrPaise, otPaise, amcPaise, amcDate, lMoPaise, lDepPaise, leaseEnd, in.LeaseLockinMonths, strings.TrimSpace(in.LeaseNote), pBeds, pUsers, pAI)
+
+	if in.TenantType == "pharmacy_partner" {
+		_, _ = h.Pool.Exec(r.Context(), `
+			INSERT INTO tenant_settings (tenant_id, config, updated_by)
+			VALUES ($1::uuid, jsonb_build_object('invoice_prefix',$2,'drug_license_no',$3,'gst_percent',12,'expiry_alert_days',90,'low_stock_alert_qty',10,'require_rx_schedule_h',true,'thermal_paper','80mm','home_delivery',true), 'onboarding')
+			ON CONFLICT (tenant_id) DO NOTHING
+		`, tid, in.ReceiptPrefix, strings.TrimSpace(in.DrugLicenseNo))
+	} else {
+		_, _ = h.Pool.Exec(r.Context(), `
+			INSERT INTO tenant_settings (tenant_id, config, updated_by)
+			VALUES ($1::uuid, jsonb_build_object('invoice_prefix',$2,'opd_prefix','OPD','gst_percent',0,'default_consult_fee',500,'payroll_mode','Separate','thermal_paper','80mm','require_discharge_checklist',true), 'onboarding')
+			ON CONFLICT (tenant_id) DO NOTHING
+		`, tid, in.ReceiptPrefix)
+	}
+
 	for _, pk := range in.Specialties {
 		_, _ = h.Pool.Exec(r.Context(), `
 			INSERT INTO tenant_specialties (tenant_id, pack_key, enabled) VALUES ($1::uuid, $2, TRUE)
 			ON CONFLICT (tenant_id, pack_key) DO UPDATE SET enabled = TRUE
 		`, tid, strings.TrimSpace(pk))
 	}
-	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": tid, "slug": slug, "name": in.Name})
+	platform.WriteJSON(w, http.StatusCreated, map[string]any{"id": tid, "slug": slug, "name": in.Name, "plan": in.Plan, "license_type": in.LicenseType})
 }
 
 func (h *handler) toggleSpecialty(w http.ResponseWriter, r *http.Request) {

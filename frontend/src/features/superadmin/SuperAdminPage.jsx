@@ -15,7 +15,27 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
   const [paidAmt, setPaidAmt] = useState("1500");
   const [health, setHealth] = useState(null);
   const [bc, setBc] = useState({ title: "", body: "", priority: "Urgent", target_slug: "all" });
-  const [form, setForm] = useState({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro", tenant_type: "hospital", drug_license_no: "" });
+  const [form, setForm] = useState({
+    slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "",
+    tenant_type: "hospital", plan: "Pro", license_type: "Subscription",
+    mrr_inr: 14500, one_time_fee_inr: 250000, amc_annual_inr: 36000, amc_valid_until: "",
+    lease_monthly_inr: 18000, lease_deposit_inr: 50000, lease_lockin_months: 12, lease_end_date: "", lease_note: "",
+    drug_license_no: "",
+  });
+
+  function applyPlanDefaults(planKey, base = form) {
+    const p = plans.find((x) => x.plan_key === planKey);
+    if (!p) return { ...base, plan: planKey };
+    return {
+      ...base,
+      plan: planKey,
+      mrr_inr: Number(p.monthly_inr || base.mrr_inr || 0),
+      one_time_fee_inr: Number(p.one_time_inr || base.one_time_fee_inr || 0),
+      amc_annual_inr: Number(p.amc_annual_inr || base.amc_annual_inr || 0),
+      lease_monthly_inr: Number(p.lease_monthly_inr || base.lease_monthly_inr || 0),
+      lease_deposit_inr: Number(p.lease_deposit_inr || base.lease_deposit_inr || 0),
+    };
+  }
   const [mig, setMig] = useState({ source_system: "Palash", tenant_slug: "endoworld", dry_run: true });
   const [migFile, setMigFile] = useState(null);
   const [migResult, setMigResult] = useState(null);
@@ -88,15 +108,19 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
         body: JSON.stringify({
           display_name: editPlan.display_name,
           tagline: editPlan.tagline,
-          monthly_inr: Number(editPlan.monthly_inr),
-          annual_inr: Number(editPlan.annual_inr),
+          monthly_inr: Number(editPlan.monthly_inr || 0),
+          annual_inr: Number(editPlan.annual_inr || 0),
+          one_time_inr: Number(editPlan.one_time_inr || 0),
+          amc_annual_inr: Number(editPlan.amc_annual_inr || 0),
+          lease_monthly_inr: Number(editPlan.lease_monthly_inr || 0),
+          lease_deposit_inr: Number(editPlan.lease_deposit_inr || 0),
           max_beds: Number(editPlan.max_beds),
           max_users: Number(editPlan.max_users),
           max_specialties: Number(editPlan.max_specialties),
           ai_monthly_quota: Number(editPlan.ai_monthly_quota),
         }),
       });
-      notify(`Updated ${editPlan.plan_key} plan defaults`);
+      notify(`Updated ${editPlan.plan_key} catalog pricing & limits`);
       setEditPlan(null);
       loadOverview();
     } catch (err) { notify(err.message); }
@@ -105,9 +129,26 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
   async function onboard(e) {
     e.preventDefault();
     try {
-      await request("/api/tenants", { method: "POST", body: JSON.stringify(form) });
-      notify(`Tenant ${form.name} onboarded!`);
-      setForm({ slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "", plan: "Pro", tenant_type: "hospital", drug_license_no: "" });
+      await request("/api/tenants", {
+        method: "POST",
+        body: JSON.stringify({
+          ...form,
+          mrr_inr: Number(form.mrr_inr || 0),
+          one_time_fee_inr: Number(form.one_time_fee_inr || 0),
+          amc_annual_inr: Number(form.amc_annual_inr || 0),
+          lease_monthly_inr: Number(form.lease_monthly_inr || 0),
+          lease_deposit_inr: Number(form.lease_deposit_inr || 0),
+          lease_lockin_months: Number(form.lease_lockin_months || 12),
+        }),
+      });
+      notify(`Tenant ${form.name} onboarded (${form.plan} · ${form.license_type})!`);
+      setForm(applyPlanDefaults("Pro", {
+        slug: "", name: "", custom_domain: "", abdm_hip_id: "", razorpay_account_id: "",
+        tenant_type: "hospital", plan: "Pro", license_type: "Subscription",
+        mrr_inr: 14500, one_time_fee_inr: 250000, amc_annual_inr: 36000, amc_valid_until: "",
+        lease_monthly_inr: 18000, lease_deposit_inr: 50000, lease_lockin_months: 12, lease_end_date: "", lease_note: "",
+        drug_license_no: "",
+      }));
       onRefresh();
       loadOverview();
     } catch (err) { notify(err.message); }
@@ -257,22 +298,26 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
       )}
 
       {tab === "plans" && (
-        <div className="grid grid-3" style={{ gap: 14 }}>
-          {plans.map((p) => (
-            <div key={p.plan_key} className="card">
-              <div className="between"><strong>{p.display_name}</strong><span className="badge badge-brand">{p.plan_key}</span></div>
-              <div className="muted" style={{ fontSize: 12 }}>{p.tagline}</div>
-              <div style={{ fontSize: 22, fontWeight: 800, marginTop: 8 }}>₹{Number(p.monthly_inr).toLocaleString("en-IN")}/mo</div>
-              <div className="muted" style={{ fontSize: 11.5 }}>Annual: ₹{Number(p.annual_inr).toLocaleString("en-IN")}/yr</div>
-              <div className="grid mt-2" style={{ gap: 4, fontSize: 12 }}>
-                <span>Beds Cap: {p.max_beds >= 9000 ? "Unlimited" : p.max_beds}</span>
-                <span>Staff Users Cap: {p.max_users >= 9000 ? "Unlimited" : p.max_users}</span>
-                <span>Specialty Packs: {p.max_specialties}</span>
-                <span>AI Quota: {p.ai_monthly_quota}/mo</span>
+        <div className="grid" style={{ gap: 12 }}>
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            Default pricing catalog for <strong>SaaS Subscriptions</strong>, <strong>One-Time + Annual AMC</strong>, and <strong>Lease / Rent</strong>. Changes here automatically pre-fill 1-Click Onboarding & Manage Plan.
+          </div>
+          <div className="grid grid-3" style={{ gap: 14 }}>
+            {plans.map((p) => (
+              <div key={p.plan_key} className="card">
+                <div className="between"><strong>{p.display_name}</strong><span className="badge badge-brand">{p.plan_key}</span></div>
+                <div className="muted" style={{ fontSize: 12 }}>{p.tagline}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, marginTop: 8 }}>₹{Number(p.monthly_inr).toLocaleString("en-IN")}/mo <span className="muted" style={{ fontSize: 11.5, fontWeight: 500 }}>SaaS</span></div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Annual SaaS: ₹{Number(p.annual_inr).toLocaleString("en-IN")}/yr</div>
+                <div className="grid mt-2" style={{ gap: 4, fontSize: 12, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                  <span>One-Time: <strong>₹{Number(p.one_time_inr || 0).toLocaleString("en-IN")}</strong> · AMC: <strong>₹{Number(p.amc_annual_inr || 0).toLocaleString("en-IN")}/yr</strong></span>
+                  <span>Lease: <strong>₹{Number(p.lease_monthly_inr || 0).toLocaleString("en-IN")}/mo</strong> · Dep: <strong>₹{Number(p.lease_deposit_inr || 0).toLocaleString("en-IN")}</strong></span>
+                  <span className="muted">Beds: {p.max_beds >= 9000 ? "Unlimited" : p.max_beds} · Users: {p.max_users >= 9000 ? "Unlimited" : p.max_users} · Packs: {p.max_specialties} · AI: {p.ai_monthly_quota}/mo</span>
+                </div>
+                <button type="button" className="btn btn-primary mt-2" style={{ width: "100%" }} onClick={() => setEditPlan({ ...p })}>Edit Fees & Limits</button>
               </div>
-              <button type="button" className="btn btn-primary mt-2" style={{ width: "100%" }} onClick={() => setEditPlan({ ...p })}>Edit {p.display_name}</button>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
@@ -359,27 +404,69 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
 
       <div className="grid grid-2" style={{ gap: 16 }}>
         <div className="card">
-          <h3>1-Click Hospital Onboarding</h3>
+          <h3>1-Click Hospital / Store Onboarding</h3>
           <form onSubmit={onboard} className="grid mt-2" style={{ gap: 10 }}>
             <div className="grid grid-2">
               <Field label="Tenant Slug"><input className="input" required placeholder="e.g. apexhospital" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></Field>
-              <Field label="Hospital Name"><input className="input" required placeholder="Apex Hospital" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            </div>
-            <div className="grid grid-2">
-              <Field label="Custom Domain"><input className="input" placeholder="apexhospital.com" value={form.custom_domain} onChange={(e) => setForm({ ...form, custom_domain: e.target.value })} /></Field>
-              <Field label="ABDM HIP_ID"><input className="input" placeholder="IN271000XXXX" value={form.abdm_hip_id} onChange={(e) => setForm({ ...form, abdm_hip_id: e.target.value })} /></Field>
+              <Field label="Organization Name"><input className="input" required placeholder="e.g. Apex Hospital" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             </div>
             <div className="grid grid-2">
               <Field label="Tenant Mode">
-                <select className="input" value={form.tenant_type} onChange={(e) => setForm({ ...form, tenant_type: e.target.value })}>
+                <select className="input" value={form.tenant_type} onChange={(e) => {
+                  const nextType = e.target.value;
+                  const nextPlan = nextType === "pharmacy_partner" ? "PharmacyPro" : "Pro";
+                  setForm(applyPlanDefaults(nextPlan, { ...form, tenant_type: nextType }));
+                }}>
                   <option value="hospital">Hospital</option>
-                  <option value="pharmacy_partner">Pharmacy Partner</option>
+                  <option value="pharmacy_partner">Pharmacy / Medical Store</option>
                   <option value="lab_partner">Lab Partner</option>
                 </select>
               </Field>
-              <Field label="Plan"><select className="input" value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })}><option>Starter</option><option>Pro</option><option>Enterprise</option><option>PharmacyLite</option><option>PharmacyPro</option></select></Field>
+              <Field label="Plan (Synced to Catalog)">
+                <select className="input" value={form.plan} onChange={(e) => setForm(applyPlanDefaults(e.target.value))}>
+                  {plans.filter((p) => (form.tenant_type === "pharmacy_partner" ? p.plan_category === "pharmacy" : (p.plan_category || "hospital") === "hospital")).map((p) => (
+                    <option key={p.plan_key} value={p.plan_key}>{p.display_name} ({p.plan_key})</option>
+                  ))}
+                  {plans.length === 0 && (
+                    <>
+                      <option value="Starter">Starter</option><option value="Pro">Pro</option><option value="Enterprise">Enterprise</option>
+                      <option value="PharmacyLite">PharmacyLite</option><option value="PharmacyPro">PharmacyPro</option>
+                    </>
+                  )}
+                </select>
+              </Field>
             </div>
-            <button className="btn btn-primary" type="submit">Provision Tenant & RLS Scope</button>
+            <Field label="License / Billing Model">
+              <select className="input" value={form.license_type} onChange={(e) => setForm(applyPlanDefaults(form.plan, { ...form, license_type: e.target.value }))}>
+                <option value="Subscription">SaaS Subscription (Monthly / Annual)</option>
+                <option value="OneTime">One-Time Perpetual License + Annual AMC</option>
+                <option value="Lease">Lease / Rent Agreement</option>
+              </select>
+            </Field>
+            {form.license_type === "OneTime" ? (
+              <div className="grid grid-3">
+                <Field label="One-Time Fee (₹)"><input className="input" type="number" value={form.one_time_fee_inr} onChange={(e) => setForm({ ...form, one_time_fee_inr: e.target.value })} /></Field>
+                <Field label="Annual AMC (₹/yr)"><input className="input" type="number" value={form.amc_annual_inr} onChange={(e) => setForm({ ...form, amc_annual_inr: e.target.value })} /></Field>
+                <Field label="AMC Valid Until"><input className="input" type="date" value={form.amc_valid_until} onChange={(e) => setForm({ ...form, amc_valid_until: e.target.value })} /></Field>
+              </div>
+            ) : form.license_type === "Lease" ? (
+              <div className="grid grid-3">
+                <Field label="Monthly Lease (₹)"><input className="input" type="number" value={form.lease_monthly_inr} onChange={(e) => setForm({ ...form, lease_monthly_inr: e.target.value })} /></Field>
+                <Field label="Deposit (₹)"><input className="input" type="number" value={form.lease_deposit_inr} onChange={(e) => setForm({ ...form, lease_deposit_inr: e.target.value })} /></Field>
+                <Field label="Lease End"><input className="input" type="date" value={form.lease_end_date} onChange={(e) => setForm({ ...form, lease_end_date: e.target.value })} /></Field>
+              </div>
+            ) : (
+              <Field label="Monthly SaaS MRR (₹)"><input className="input" type="number" value={form.mrr_inr} onChange={(e) => setForm({ ...form, mrr_inr: e.target.value })} /></Field>
+            )}
+            <div className="grid grid-2">
+              <Field label="Custom Domain"><input className="input" placeholder="apexhospital.com" value={form.custom_domain} onChange={(e) => setForm({ ...form, custom_domain: e.target.value })} /></Field>
+              {form.tenant_type === "pharmacy_partner" ? (
+                <Field label="Drug License No (20B/21B)"><input className="input" placeholder="MH-CSN-20B-XXXX" value={form.drug_license_no} onChange={(e) => setForm({ ...form, drug_license_no: e.target.value })} /></Field>
+              ) : (
+                <Field label="ABDM HIP_ID"><input className="input" placeholder="IN271000XXXX" value={form.abdm_hip_id} onChange={(e) => setForm({ ...form, abdm_hip_id: e.target.value })} /></Field>
+              )}
+            </div>
+            <button className="btn btn-primary" type="submit">Provision Tenant & License Scope</button>
           </form>
         </div>
 
@@ -412,7 +499,24 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
                 </select>
               </Field>
               <Field label="Plan">
-                <select className="input" value={editSub.plan_name} onChange={(e) => setEditSub({ ...editSub, plan_name: e.target.value })}>
+                <select className="input" value={editSub.plan_name} onChange={(e) => {
+                  const pk = e.target.value;
+                  const p = plans.find((x) => x.plan_key === pk);
+                  setEditSub({
+                    ...editSub,
+                    plan_name: pk,
+                    ...(p ? {
+                      mrr_inr: p.monthly_inr,
+                      one_time_fee_inr: p.one_time_inr,
+                      amc_annual_inr: p.amc_annual_inr,
+                      lease_monthly_inr: p.lease_monthly_inr,
+                      lease_deposit_inr: p.lease_deposit_inr,
+                      max_beds: p.max_beds,
+                      max_users: p.max_users,
+                      ai_monthly_quota: p.ai_monthly_quota,
+                    } : {}),
+                  });
+                }}>
                   <option>Starter</option><option>Pro</option><option>Enterprise</option><option>PharmacyLite</option><option>PharmacyPro</option>
                 </select>
               </Field>
@@ -449,14 +553,22 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
         )}
       </Modal>
 
-      <Modal open={Boolean(editPlan)} title={`Edit Plan: ${editPlan?.plan_key || ""}`} onClose={() => setEditPlan(null)}>
+      <Modal open={Boolean(editPlan)} title={`Edit Catalog Fees & Limits: ${editPlan?.plan_key || ""}`} onClose={() => setEditPlan(null)}>
         {editPlan && (
           <form onSubmit={savePlanCatalog} className="grid" style={{ gap: 10 }}>
             <Field label="Display Name"><input className="input" value={editPlan.display_name} onChange={(e) => setEditPlan({ ...editPlan, display_name: e.target.value })} /></Field>
             <Field label="Tagline"><input className="input" value={editPlan.tagline} onChange={(e) => setEditPlan({ ...editPlan, tagline: e.target.value })} /></Field>
             <div className="grid grid-2">
-              <Field label="Monthly Price ₹"><input className="input" type="number" value={editPlan.monthly_inr} onChange={(e) => setEditPlan({ ...editPlan, monthly_inr: e.target.value })} /></Field>
-              <Field label="Annual Price ₹"><input className="input" type="number" value={editPlan.annual_inr} onChange={(e) => setEditPlan({ ...editPlan, annual_inr: e.target.value })} /></Field>
+              <Field label="SaaS Monthly ₹"><input className="input" type="number" value={editPlan.monthly_inr} onChange={(e) => setEditPlan({ ...editPlan, monthly_inr: e.target.value })} /></Field>
+              <Field label="SaaS Annual ₹"><input className="input" type="number" value={editPlan.annual_inr} onChange={(e) => setEditPlan({ ...editPlan, annual_inr: e.target.value })} /></Field>
+            </div>
+            <div className="grid grid-2">
+              <Field label="Default One-Time Fee ₹"><input className="input" type="number" value={editPlan.one_time_inr ?? 0} onChange={(e) => setEditPlan({ ...editPlan, one_time_inr: e.target.value })} /></Field>
+              <Field label="Default Annual AMC ₹/yr"><input className="input" type="number" value={editPlan.amc_annual_inr ?? 0} onChange={(e) => setEditPlan({ ...editPlan, amc_annual_inr: e.target.value })} /></Field>
+            </div>
+            <div className="grid grid-2">
+              <Field label="Default Lease ₹/mo"><input className="input" type="number" value={editPlan.lease_monthly_inr ?? 0} onChange={(e) => setEditPlan({ ...editPlan, lease_monthly_inr: e.target.value })} /></Field>
+              <Field label="Default Lease Deposit ₹"><input className="input" type="number" value={editPlan.lease_deposit_inr ?? 0} onChange={(e) => setEditPlan({ ...editPlan, lease_deposit_inr: e.target.value })} /></Field>
             </div>
             <div className="grid grid-2">
               <Field label="Max Beds (9999=Unlimited)"><input className="input" type="number" value={editPlan.max_beds} onChange={(e) => setEditPlan({ ...editPlan, max_beds: e.target.value })} /></Field>
@@ -466,7 +578,7 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
               <Field label="Max Specialty Packs"><input className="input" type="number" value={editPlan.max_specialties} onChange={(e) => setEditPlan({ ...editPlan, max_specialties: e.target.value })} /></Field>
               <Field label="AI Calls / Month"><input className="input" type="number" value={editPlan.ai_monthly_quota} onChange={(e) => setEditPlan({ ...editPlan, ai_monthly_quota: e.target.value })} /></Field>
             </div>
-            <button type="submit" className="btn btn-primary">Save Plan Settings</button>
+            <button type="submit" className="btn btn-primary">Save Plan Fees & Limits</button>
           </form>
         )}
       </Modal>
