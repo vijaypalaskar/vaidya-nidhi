@@ -1,116 +1,148 @@
-# Vaidya Nidhi — Multi-Tenant Hospital OS
+# Vaidya Nidhi — The All-in-One Hospital & Pharmacy Platform
 
-A Dockerized, offline-first, multi-tenant healthcare SaaS platform modeled on the architecture and engineering conventions of [kasliwal-poorva](https://github.com/vijaypalaskar/kasliwal-poorva) — ready for development and live hospital demos in **Chhatrapati Sambhajinagar** (seeded with **Endoworld Hospital** and **Khandagle Hospital & Maternity**).
+> *Run OPD, IPD, OT, Lab, Pharmacy, Canteen, Payroll & Fire Safety on one offline-ready platform — with 3 native mobile apps and Marathi/Hindi/English AI.*
 
-> **Current live baseline (`v22` — Editable Plan Catalog Defaults, Synced 1-Click Onboarding, Clean Hospital/Admin Headers, 5 Separate Client Quotations & Synced Mobile Apps):** **103+ PostgreSQL tables** (migrations `v1`–`v21`, **`strict_rls: true`** via `vaidya_app` `NOBYPASSRLS`) · **8 demo tenants & 36+ pre-seeded logins** (**SaaS**, **One-Time + Annual AMC**, **Lease / Rent**) · **Editable global One-Time/AMC/Lease/Deposit defaults in `saas_plans`** · **1-Click Onboarding auto-syncing `saas_subscriptions` + `tenant_settings`** · **Clean real-world hospital/admin names w/ subtle license pill badge** · **Code Red Fire Safety Alarm + Onboarding Guide (web & mobile)** · **Flutter Mobile Apps (`5/5` tests PASS)** · **5 Separate Branded Client Quotations (`client-docs/quotations/`) + 17-slide PPTX + CSN Prospects Playbook** · **7/7 Go test packages PASS**.
+[![CI](https://github.com/vijaypalaskar/vaidya-nidhi/actions/workflows/ci.yml/badge.svg)](https://github.com/vijaypalaskar/vaidya-nidhi/actions/workflows/ci.yml)
+![Go](https://img.shields.io/badge/Backend-Go_1.26-00ADD8?logo=go&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_17_RLS-336791?logo=postgresql&logoColor=white)
+![React](https://img.shields.io/badge/Web-React_19_PWA-0F766E?logo=react&logoColor=white)
+![Flutter](https://img.shields.io/badge/Mobile-Flutter_3_Apps-02569B?logo=flutter&logoColor=white)
 
-For full architecture diagrams, RLS schema tables, RBAC matrix, API contracts, hybrid AI BYOK strategy, specialty pack specs, and remaining production-hardening items, see the master engineering reference: **[developer_technical_documentation_vaidya_nidhi.md](developer_technical_documentation_vaidya_nidhi.md)**.
+Built for modern Indian hospitals, nursing homes, diagnostic labs, and medical stores — shipping with **30+ role-scoped desktop workspaces**, **18 clinical specialty packs**, **3 native Flutter mobile apps**, **formula-driven multi-unit payroll**, **Code Red fire safety compliance**, and **3 flexible licensing models** (One-Time + AMC, SaaS, Lease / Rent).
+
+> **Quick Links:** [Architecture & Technical Docs](developer_technical_documentation_vaidya_nidhi.md) · [Live Demo Accounts](#demo-accounts) · [3 Flutter Mobile Apps](#mobile-apps-flutter) · [Client Quotations & Proposal](#client-deliverables) · [Verification & CI](#verification--ci)
+
+---
+
+## Why Vaidya Nidhi
+
+- **Offline-First Edge Resilience:** Reception, OPD, billing, and Field Ops continue running during internet drops via IndexedDB (`Web`) and encrypted secure storage (`Flutter`) with background delta sync.
+- **True Database-Level Tenant Isolation:** PostgreSQL 17 Row-Level Security enforced by a dedicated non-superuser runtime role (`vaidya_app`, `NOBYPASSRLS`, `strict_rls: true`).
+- **3 Built-In Licensing Models:** Manage **One-Time Perpetual + Annual AMC**, **Monthly/Annual SaaS Subscriptions**, and **Lease / Rent** agreements across hospitals and standalone pharmacies from one editable catalog.
+- **Role-Focused Software, Not Cluttered Menus:** Every department — Doctors, Nurses, Pharmacy, Canteen, Pathology, HR, Billing, Security, Housekeeping, Ambulance, MRD, Biomedical, Patients, and SaaS SuperAdmin — gets its own dedicated workspace.
+- **Hospital Safety & Guided Go-Live:** Built-in **Code Red Fire Safety Alarm** (global pulsing alert banner, equipment refill tracker, mock evacuation drills) and an auto-detected **Onboarding Guide** tailored to Hospital vs. Pharmacy mode.
+- **India-Ready Compliance:** ABDM (M1/M2/M3 & NHCX), HL7 FHIR R4 export, NABH Audit Dossier PDF, MJPJAY/TPA claims, Schedule H/H1/X narcotics register, PCPNDT/ART Act 2021 forms, Tally Prime XML & Zoho Books CSV.
+
+---
+
+## Platform Modules
+
+| Domain | Key Capabilities |
+|---|---|
+| **Clinical Core (OPD, IPD, OT, ICU)** | 1-screen OPD registration & UHID, ABHA Scan & Share, TV Queue casting, 3-column Doctor EMR (MR/HI/EN AI voice → SOAP), Patient 360° drawer, ICD-10/11 & SNOMED-CT lookup, 16-rule CDSS, visual Bed Map, Admit & 5-Dept Discharge Checklists locking Gate-Pass, Nursing Vitals/MAR, WHO OT Checklist, ICU ventilator logs |
+| **Diagnostics & Imaging** | Barcode LIS sample tracking, standalone TCP/HL7/ASTM analyzer bridge (`tools/analyzer-bridge/`), delta auto-verification, Levey-Jennings QC & trend-graph PDF, Orthanc DICOMWeb / OHIF viewer |
+| **18 Built-In Specialty Packs** | Dental (32-tooth Odontogram & RCT plans), Cardiology (Cath Lab stent & ECG/Echo/TMT), Pathology (B2B portal & trend PDF), Psychiatry (PIN vault, PHQ-9/GAD-7/MMSE), Pediatrics/NICU (IAP growth & WA vaccine alerts), IVF/Gynec (cryo-tank & ART Act PDF), Ortho/Physio (ROM chart), Ophthalmology (OD/OS & IOL calc), Oncology/Dialysis, Ayurveda/Panchakarma, Neurology/Stroke, Maternity, Dermatology, ENT, Gastroenterology, Pulmonology, Urology & more |
+| **Pharmacy, Stores & Canteen** | FIFO batch/expiry tracking, fast POS (`80mm`/`58mm`/`A4`), Rx upload & order CRUD, Short-Book reorder, GRN/POs, sub-store transfers, Schedule H/H1/X narcotics, IPD diet sheets (Diabetic/Renal/Soft/NPO), visitor POS, grocery stock & wastage P&L |
+| **Billing, TPA & Tally** | Immutable double-entry ledger, split billing, doctor payout engine, MJPJAY/TPA claim pipeline, Razorpay Route split settlements, GST invoices, Tally Prime XML, Zoho Books CSV & multi-sheet `.xlsx` exports |
+| **HR, Biometric & Payroll** | **Separate or Combined** payroll across Hospital, Canteen, Pharmacy & Pathology; PF/ESIC/PT/TDS 194J formulas; eSSL/ZKTeco ADMS biometric push & CSV import; monthly grid (1–31), shift roster, holidays, advances, F&F, salary slip PDFs & staff `My Space` |
+| **Safety, Ops Plus & Onboarding** | **Code Red Fire Safety Alarm** (live web & mobile banner, extinguishers/hydrants/exits, mock drills), **Interactive Onboarding Guide** (9 Hospital / 7 Pharmacy steps), **Adaptive Settings** (`/settings`), MGPS/O₂, Mortuary, HAI, On-Call Roster, Porters, RFQs, Statutory Licenses, SBAR, CRM, Charity & Ambulance Fleet |
+| **Pure SaaS Control Plane** | Dedicated SuperAdmin-only sidebar (`/superadmin`), **editable `saas_plans` catalog defaults** (SaaS / One-Time / AMC / Lease / Deposit), **1-Click Hospital/Store Onboarding** auto-syncing plans & settings, Free/Paid Specialty Pack requests, platform broadcasts, `Suspend/Activate`, Palash/Legacy CSV/SQL migrator & 1-click **`Login As`** impersonation |
+
+---
+
+## Licensing Models & Catalog Defaults
+
+All defaults are editable live under **SuperAdmin → Plans & Pricing** (`/superadmin/plans`) and automatically pre-fill **1-Click Onboarding** & **Manage Plan**:
+
+| Plan Key | Category | SaaS Monthly | SaaS Annual | One-Time Fee | Annual AMC | Lease Monthly | Security Deposit |
+|---|---|---|---|---|---|---|---|
+| `Starter` | Hospital | ₹7,500 | ₹75,000 | ₹1,50,000 | ₹22,000 | ₹9,500 | ₹25,000 |
+| `Pro` | Hospital | ₹14,500 | ₹1,45,000 | ₹2,50,000 | ₹36,000 | ₹18,000 | ₹50,000 |
+| `Enterprise` | Hospital | ₹25,000 | ₹2,50,000 | ₹3,50,000 | ₹48,000 | ₹28,000 | ₹75,000 |
+| `PharmacyLite` | Pharmacy | ₹2,999 | ₹29,990 | ₹45,000 | ₹8,000 | ₹3,500 | ₹10,000 |
+| `PharmacyPro` | Pharmacy | ₹4,999 | ₹49,990 | ₹75,000 | ₹12,000 | ₹6,000 | ₹18,000 |
+
+*(All prices exclude GST and third-party usage actuals.)*
+
+---
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **Backend API** | Go `1.26` stdlib `net/http` modular monolith (`pgx/v5`, `bcrypt`, zero-dep RESP2 Redis client, pure-Go PDF 1.4, OpenAPI 3.0; deployed on `gcr.io/distroless/static-debian12:nonroot`) |
-| **Database** | PostgreSQL `17-alpine` with **true non-superuser Row-Level Security (`vaidya_app`, `NOBYPASSRLS`, `NULLIF`-safe `app.tenant_id` policies)** across migrations `v1`–`v20` (`strict_rls: true`) |
-| **Real-Time / Queues** | Redis `7-alpine` (atomic OPD token counters, pub/sub queue events) |
-| **RIS-PACS / DICOM** | Orthanc DICOMWeb + OHIF viewer (`orthancteam/orthanc:latest`) |
-| **Document Storage** | Private `/app/uploads` vault (`server/files/handler.go`) — max 10 MB PDF/JPEG/PNG with magic-byte sniffing & RLS metadata |
-| **Web Portal (PWA)** | React `19.2` + Vite `7.2` (`React.lazy()`, **2,299 modules**, **clean History API URLs — no `#`**), Light/Dark theme, `en`/`mr`/`hi` i18n, **Offline-First IndexedDB delta sync**, **`Ctrl+K` Command Palette**, **SSE live stream**, **global pulsing `Code Red` Fire Alarm banner**, role-scoped dashboards & `.xlsx`/`.pdf` exports, **Plans & 3-Model Licensing Comparison**, **Onboarding Guide**, **Adaptive Tenant Settings**, **Pure SaaS SuperAdmin Console**, 2-line booking & report portal widgets |
-| **Mobile Apps (3 Flavors)** | Single Flutter project (`mobile/vaidya_nidhi_app/`) with 3 entrypoints: `main_consumer.dart`, `main_doctor.dart`, `main_field_ops.dart` |
-| **Integrations** | **FCM HTTP v1** (live), **Razorpay Route** (split settlements + HMAC-SHA256 webhooks), **WhatsApp Cloud API Bot** (outbound sender + webhook parser), **Gemini / OpenAI** hybrid AI (encrypted per-tenant `provider_settings` + `ai_usage_logs` quota meter & Test Connection), Tally Prime XML & Zoho Books CSV |
+| **Backend API** | Go `1.26` stdlib `net/http` modular monolith (`pgx/v5`, `bcrypt`, `excelize/v2`, zero-dep RESP2 Redis client, pure-Go PDF 1.4, OpenAPI 3.0; `distroless/static-debian12:nonroot` container) |
+| **Database** | PostgreSQL `17-alpine` — migrations `v1`–`v21`, **true non-superuser RLS** (`vaidya_app`, `NOBYPASSRLS`, `NULLIF`-safe policies, `strict_rls: true`) |
+| **Real-Time & Imaging** | Redis `7-alpine` (atomic OPD token counters, pub/sub SSE events) · Orthanc DICOMWeb + OHIF viewer |
+| **Web Portal (PWA)** | React `19.2` + Vite `7.2` (`React.lazy()`, **2,299 modules**, **clean History API URLs — no `#`**), `lucide-react`, `recharts`, Light/Dark theme, `en`/`mr`/`hi` i18n, IndexedDB offline sync, `Ctrl+K` Command Palette |
+| **Mobile Apps (3 Flavors)** | Single Flutter codebase (`mobile/vaidya_nidhi_app/`): **Consumer**, **Doctor Companion**, and **Role-Adaptive Field Ops** (Material 3, Light/Dark, `mobile_scanner`, `speech_to_text`, `razorpay_flutter`, FCM) |
+| **Integrations** | FCM HTTP v1 · Razorpay Route split settlements · WhatsApp Cloud API · Hybrid Gemini / OpenAI AI (BYOK + platform fallback + `ai_usage_logs` quota meter) · Tally Prime XML & Zoho Books CSV |
 
-## Quick Start (Full Stack via Docker Compose)
+---
+
+## Quick Start (Docker Compose)
 
 ```powershell
 Copy-Item .env.example .env
-# Fill in strong passwords / optional API keys in .env
+# Review passwords & optional API keys in .env
 docker compose up -d --build
 ```
 
-Seed the **Super-Admin** and **Endoworld / Khandagle** demo hospitals (patients, OPD queue, IPD admission, OT schedule, LIS order, pharmacy batches, TPA invoice, double-entry ledger, canteen orders, vendor contracts, compliance records):
+Seed the demo tenants and sample clinical/operations data:
 
 ```powershell
 Get-Content .\setup.sql | docker compose exec -T db psql -U vaidya -d vaidyanidhi -v ON_ERROR_STOP=1
 ```
 
-### Live Local Service URLs
-*(Configured on dedicated ports so `kasliwal-poorva` stays untouched on `8080`/`8081`/`5432`/`8082`.)*
+### Local Service Ports
 
 | Service | URL |
 |---|---|
 | **Hospital Web PWA** | `http://localhost:8090` |
 | **Go API** | `http://localhost:8091` (`GET /api/healthz?details=1`) |
-| **Offline OpenAPI 3.0 Docs** | `http://localhost:8091/api/docs` |
-| **2-Line Booking Widget JS** | `http://localhost:8090/widgets/vaidya-widget.js` |
+| **Interactive OpenAPI 3.0 Docs** | `http://localhost:8091/api/docs` |
+| **Embeddable Booking Widget** | `http://localhost:8090/widgets/vaidya-widget.js` |
 | **Orthanc DICOM / OHIF Viewer** | `http://localhost:8042/ui/app/` |
 | **PostgreSQL 17** | `127.0.0.1:5433` (`vaidya` / `vaidyanidhi`) |
 | **Redis 7** | `127.0.0.1:6379` |
-| **Optional Adminer DB UI** | `docker compose --profile dev up -d adminer` → `http://localhost:8092` |
-| **Optional Daily Backup Sidecar** | `docker compose --profile backup up -d backup` |
+| **Adminer DB UI (optional)** | `docker compose --profile dev up -d adminer` → `http://localhost:8092` |
+| **Daily Backup Sidecar (optional)** | `docker compose --profile backup up -d backup` |
 
-### Demo Accounts (`setup.sql` + migrations `v17`–`v20`, password: `Vaidya@2026`)
+---
 
-8 seeded tenants (**36+ logins**), accessible from the **Plans & Licensing** and department quick-login tabs on the login screen:
+## Demo Accounts
 
-| Category / Licensing Model | Tenant Slug | Username | Role / Notes |
+**8 seeded tenants · 37 logins** (default demo password: **`Vaidya@2026`**) — also accessible in 1 click via the searchable **Plans & Licensing** and department tabs on the login screen:
+
+| Scenario / Model | Tenant Slug | Username | Role / Plan |
 |---|---|---|---|
 | **Enterprise SaaS (Hospital)** | `endoworld` | `endo.admin` | `HospitalAdmin` · All 18 Specialty Packs |
 | **Pro SaaS (Hospital)** | `apexcare` | `apex.admin` | `HospitalAdmin` · 10 Specialty Packs |
 | **Starter SaaS (Hospital)** | `khandagle` | `khandagle.admin` | `HospitalAdmin` · 3 Specialty Packs cap |
-| **Pharmacy SaaS** | `medstore` | `medstore.admin` | `Pharmacist` · `PharmacyPro` (`₹4,999/mo`) |
-| **One-Time + AMC (Hospital)** | `siddharth` | `siddharth.admin` | `HospitalAdmin` · `₹3,50,000` + `₹45,000/yr` AMC |
-| **One-Time + AMC (Medical)** | `caremed` | `caremed.admin` | `Pharmacist` · `₹75,000` + `₹12,000/yr` AMC |
-| **Lease / Rent (Hospital)** | `citylife` | `citylife.admin` | `HospitalAdmin` · `₹18,000/mo` + `₹50,000` dep |
-| **Lease / Rent (Pharmacy)** | `leasemed` | `leasemed.admin` | `Pharmacist` · `₹3,500/mo` + `₹10,000` dep |
-| **Pure SaaS Platform Owner** | `platform` | `super.admin` | `SuperAdmin` · Pure SaaS sidebar + `Login As` |
-| **Clinical / Ops (Endoworld)** | `endoworld` | `dr.deshmukh`, `rmo.ewh`, `nurse.ewh`, `lab.ewh`, `pharma.ewh`, `canteen.ewh`, `hr.ewh`, `frontdesk.ewh`, `billing.ewh`, `guard.ewh`, `hk.ewh`, `phleb.ewh`, `amb.ewh`, `gp.ewh`, `patient.demo` | Full department-wise & mobile demo logins |
+| **Pharmacy SaaS** | `medstore` | `medstore.admin` | `Pharmacist` · `PharmacyPro` |
+| **One-Time + AMC (Hospital)** | `siddharth` | `siddharth.admin` | `HospitalAdmin` · `Enterprise` |
+| **One-Time + AMC (Medical)** | `caremed` | `caremed.admin` | `Pharmacist` · `PharmacyPro` |
+| **Lease / Rent (Hospital)** | `citylife` | `citylife.admin` | `HospitalAdmin` · `Pro` |
+| **Lease / Rent (Pharmacy)** | `leasemed` | `leasemed.admin` | `Pharmacist` · `PharmacyLite` |
+| **Pure SaaS Platform Owner** | `platform` | `super.admin` | `SuperAdmin` · Cross-tenant + `Login As` |
+| **Clinical, Ops & Patient** | `endoworld` | `dr.deshmukh`, `rmo.ewh`, `anesth.ewh`, `nurse.ewh`, `matron.ewh`, `lab.ewh`, `radio.ewh`, `pharma.ewh`, `store.ewh`, `canteen.ewh`, `diet.ewh`, `frontdesk.ewh`, `billing.ewh`, `cashier.ewh`, `tpa.ewh`, `hr.ewh`, `acct.ewh`, `mrd.ewh`, `biomed.ewh`, `guard.ewh`, `hk.ewh`, `phleb.ewh`, `amb.ewh`, `gp.ewh`, `patient.demo`, `family.demo` | Full department-wise & mobile logins |
 
-## Web Portal Modules (16 Tabs)
-- **Core Hospital:** Overview, **OPD & Smart Queue** (1-screen reg, instant UHID, ABHA input, Waiting-Room TV Queue Mode), **Doctor 3-Col EMR** (MR/HI/EN AI voice notes → SOAP, Patient Past-Visit Timeline, keyboard e-Rx builder, live Rx PDF), **IPD & Bed Map** (floor/bed status tiles, **Admit & 5-Dept Discharge Checklists locking Gate-Pass**, **Nursing Vitals / Fluid I/O / MAR**, AI discharge summary + Housekeeping FCM alert), **OT, ICU & LIS/PACS** (OT/CSSD, interactive **WHO Surgical Safety Checklist**, ICU ventilator logs, diagnostics + Orthanc viewer), **Pharmacy & Store** (FIFO batches, **FIFO Dispense POS**, Ward Indent issue, Schedule X Narcotics register, PO Approve/Receive GRN).
-- **Finance, Governance & Operations:** **Billing, TPA & Tally** (invoices, manual Cash/UPI/Card receipts, **Razorpay Route** checkout & webhook reconciliation, immutable double-entry ledger, doctor payouts, live invoice PDF, Tally XML & Zoho CSV), **Canteen & Diet POS** (IPD diet sheet, Visitor POS, staff coupons, QR delivery confirm), **Assets, Helpdesk & Ops** (Biomedical Assets & AMC, Helpdesk/Patient Grievance Tickets, Circulars & Notices, Alert Channel Policies, Petty Cash Expense Vouchers w/ dual approval, Automated Reminders Queue), **Outsourced Vendors** (Security/Housekeeping/Canteen/Laundry/BMW contracts + shift shortfall penalty calc), **NABH & ABDM** (M1–M3, NHCX, PCPNDT Form F, MTP, AMC).
-- **Licensing, Safety & Onboarding (`v19`–`v21`):**
-  - **Plans & Upgrade (`/plans`):** Editable plan catalog (`Starter`, `Pro`, `Enterprise`, `PharmacyLite`, `PharmacyPro`), live usage meters, Razorpay/Sandbox checkout, **Free vs. Paid Specialty Pack requests**, and a side-by-side **Compare Licensing Models (`One-Time + AMC` vs `SaaS Subscription` vs `Lease / Rent`)** table.
-  - **Adaptive Settings (`/settings`):** Automatically adapts to **Hospital Mode**, **Pharmacy Partner** (Drug License 20B/21B, GSTIN, near-expiry/low-stock alerts, Schedule H/H1 Rx toggle, home delivery), and **Lab Partner** (NABL, pathologist sign-off, delta auto-verify).
-  - **Fire Safety Alarm — Code Red (`/fire_safety`):** Global pulsing red banner (SSE/Redis live + Web Audio chime), trigger/acknowledge/all-clear workflow, extinguisher/hydrant/exit refill register, mock evacuation drills, and R.A.C.E. / P.A.S.S. emergency guide — synced across web & mobile.
-  - **Interactive Onboarding Guide (`/onboarding`):** Tailored **Hospital (9 steps)** and **Pharmacy (7 steps)** checklists with live DB auto-detection, manual `Mark Done / Pending` overrides, and jump buttons to each setup screen.
-  - **Pure SaaS SuperAdmin Console (`/superadmin`):** Dedicated SaaS-only sidebar (`Hospitals & Licenses`, `Specialty Requests`, `Plans & Pricing`, `Upgrade Payments`, `Health & Broadcast`, `Users Across Tenants`, `Integrations & AI`, `Activity Audit Logs`), separated KPIs (`SaaS MRR`, `One-Time + AMC`, `Lease / Rent`), `Suspend/Activate`, platform broadcast notices, and 1-click **`Login As`** impersonation with a red return banner.
-- **Platform, Vault & Integrations:** **Documents Vault** (`/app/uploads`, 10 MB PDF/JPG/PNG magic-byte verified), **Roles & Users** (**30+ Palash-aligned roles** scoped per hospital/unit + customizable **Role Permissions Matrix** + server-side privilege-escalation guard), **Integrations & AI** (AES-256-GCM encrypted per-tenant `provider_settings`, hybrid Platform vs. BYOK Gemini/OpenAI, **`ai_usage_logs` quota meter**, **⚡ Test Connection** button), **18 Specialty Packs**, and Palash/Legacy SQL migrator.
+---
 
-## 10 Deep Specialty Packs
-Every vertical toggles per tenant and ships an interactive workspace saving to `/api/specialties/{pack}/records`:
-1. **Dental & Maxillofacial** — 32-tooth Odontogram, multi-sitting RCT/ortho plan tracker, installment schedule, dental lab orders.
-2. **Cardiology & Cath Lab** — NPPA stent barcode, 90-min Door-to-Balloon goal, structured **ECG / Echo / TMT / Holter** report templates.
-3. **Pathology & Diagnostic Labs** — Delta auto-verification engine, Levey-Jennings QC SVG chart, B2B collection center portal, **multi-parameter trend-graph PDF**.
-4. **Psychology & Psychiatry** — PIN-locked confidential note vault, **PHQ-9 / GAD-7 / MMSE** scorers, tele-counseling video link.
-5. **Child Care, Pediatrics & NICU** — IAP growth curve SVG + micro-dosage calc, incubator/phototherapy flowsheet, **WhatsApp vaccine reminder trigger**.
-6. **IVF, Fertility & Gynecology** — IUI/IVF/ICSI cycle calendar, follicular scan series, embryology grading grid, **cryo-tank mapping**, **ART Act 2021 PDF form**.
-7. **Orthopedics & Physiotherapy** — Implant serial registry, multi-session physio package tracker, **joint ROM progress SVG chart**.
-8. **Ophthalmology** — Full **OD/OS visual acuity & refraction matrix**, SRK/T IOL power calculator, optical shop order tracker.
-9. **Oncology & Dialysis** — Mosteller BSA chemo calculator, **dialyzer reuse counter**, pre/post dialysis vitals log.
-10. **Ayurveda & Panchakarma** — Prakriti assessment, multi-day therapy room/therapist calendar, direct **herbal pharmacy indent** link.
+## Mobile Apps (Flutter)
 
-## 3 Flutter Mobile App Flavors
-
-From `mobile/vaidya_nidhi_app/` (defaults to `http://10.0.2.2:8091` on Android emulators):
+From `mobile/vaidya_nidhi_app/` (defaults to `http://10.0.2.2:8091` on Android emulators; `INTERNET`, `CAMERA`, `RECORD_AUDIO`, and `POST_NOTIFICATIONS` configured in `AndroidManifest.xml`, with cleartext traffic enabled in **debug only**):
 
 ```powershell
 flutter pub get
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
-# 1. Consumer Platform App (Health Locker, QR Hospital Mode, ABHA PHR)
+
+# 1. Consumer App (Health Locker, OPD Booking, QR Hospital Mode, ABHA & Care)
 flutter run -t lib/main_consumer.dart --dart-define=API_BASE_URL=http://10.0.2.2:8091
-# 2. Doctor Companion App (Live OPD queue, Ward voice notes, OT, Payouts)
+
+# 2. Doctor Companion (Patient 360°, MR/HI/EN Voice SOAP, Labs, Code Red, My Space)
 flutter run -t lib/main_doctor.dart --dart-define=API_BASE_URL=http://10.0.2.2:8091
-# 3. Hospital Field Ops App (Adaptive RBAC: Security / Housekeeping / Canteen / Phlebotomist + Offline Queue Sync)
+
+# 3. Hospital Field Ops (Adaptive RBAC, Live QR Scanner, Porters, Code Violet SOS, Code Red, My Space)
 flutter run -t lib/main_field_ops.dart --dart-define=API_BASE_URL=http://10.0.2.2:8091
 ```
 
+---
+
 ## 2-Line Embeddable Website Widgets
 
-Add to any hospital website (e.g. `https://endoworldhospital.com`):
-
 ```html
-<!-- OPD Booking Widget -->
+<!-- OPD Appointment Booking Widget -->
 <script src="http://localhost:8090/widgets/vaidya-widget.js" data-hospital="endoworld" data-api="http://localhost:8091"></script>
 <button data-vaidya-book>Book OPD Appointment</button>
 
@@ -119,20 +151,32 @@ Add to any hospital website (e.g. `https://endoworldhospital.com`):
 <button data-vaidya-reports>Patient Report Portal</button>
 ```
 
-## Client Proposal & Quotation Docs
+---
 
-Branded **StratEdge Algo** client deliverables (official logo + live UI screenshots, modeled on `kasliwal-poorva`):
-- **`client-docs/quotations/`** — **5 separate client-tailored PDF + DOCX quotations** (`Endoworld Hospital`, `Khandagale Hospital`, `Sai Nursing Home`, `Medical Store`, `Pharmacy`), each comparing **One-Time + AMC**, **SaaS**, and **Lease / Rent**
-- **`client-docs/generate_separate_quotations.py`** — Reproducible multi-client generator script (`reportlab` + `python-docx` + `DejaVuSans`)
-- **`client-docs/CSN_Hospital_Prospects_Playbook.md` & `.csv`** — Chhatrapati Sambhajinagar hospital prospect list (Tier A/B/C) & walk-in HMIS discovery questions
-- **`client-docs/Vaidya_Nidhi_Client_Proposal.pptx`** — **17-slide** widescreen 16:9 executive proposal deck (with real screenshots incl. **v20 Onboarding Guide & Adaptive Settings**, side-by-side **One-Time + AMC / SaaS / Lease** pricing, mobile parity & sign-off checklist)
-- **`client-docs/Vaidya_Nidhi_Client_Quotation.pdf`** — 4-page print-ready A4 quotation (3 licensing models, Code Red Fire Safety, Onboarding Guide, executive hosting summary, Appendix A technical sizing, Appendix B 8-tenant/36+ login demo guide)
-- **`client-docs/Vaidya_Nidhi_Client_Quotation.docx`** — Editable Word quotation matching the PDF
-- **`client-docs/generate_client_docs.py`** — Reproducible generator script (`reportlab` + `python-pptx` + `python-docx`)
+## Client Deliverables
 
-## Verification
+Branded **StratEdge Algo** sales & proposal pack inside `client-docs/`:
+- **`client-docs/quotations/`** — **5 separate client-tailored 2-page PDF + editable DOCX quotations** (`Endoworld Hospital`, `Khandagale Hospital`, `Sai Nursing Home`, `Medical Store`, `Pharmacy`) comparing **One-Time + AMC**, **SaaS**, and **Lease / Rent**
+- **`client-docs/Vaidya_Nidhi_Client_Proposal.pptx`** — **17-slide** widescreen 16:9 proposal deck with live UI screenshots & 3-model pricing
+- **`client-docs/Vaidya_Nidhi_Client_Quotation.pdf` / `.docx`** — Master 4-page executive quotation (hosting summary, Appendix A technical sizing, Appendix B live demo guide)
+- **`client-docs/CSN_Hospital_Prospects_Playbook.md` & `.csv`** — Chhatrapati Sambhajinagar prospect list & walk-in HMIS discovery playbook
+- **`client-docs/generate_client_docs.py` & `generate_separate_quotations.py`** — Reproducible generators (`reportlab` + `python-docx` + `python-pptx` + `DejaVuSans`)
+
+---
+
+## Verification & CI
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/smoke-e2e.ps1
 ```
-Verified live (`v21`): **`go vet ./...` clean**, **7/7 Go test packages PASS**, **`vite build` 2,299 modules (0 errors)**, **`flutter analyze` 0 errors / 0 warnings**, **`flutter test` 5/5 PASS**, **`strict_rls: true`**, `database: ok`, `redis: ok`, `orthanc: true`, `fcm: true`, live API E2E across all **8 tenants / 3 licensing models / Fire Safety Alarm / Onboarding Guide / Tenant Config / Impersonation**, and live browser E2E (**0 JS console errors**, clean URLs with no `#`).
+
+- **GitHub Actions CI (`main` @ `1c55806`):** **PASS** across all 3 jobs (`Go API`, `React PWA`, `Flutter Mobile`) — run [`52277533914`](https://github.com/vijaypalaskar/vaidya-nidhi/actions/runs/52277533914).
+- **Backend:** `go vet ./...` clean · **7/7 Go test packages PASS** · `strict_rls: true`.
+- **Web & API E2E:** **14/14 smoke checks** · **194/194 API matrix checks** (all 37 logins, positive/negative/edge, RBAC, privesc, RLS, `.xlsx`/`%PDF`, vault magic-byte check) · **200/200 shared-NAT cookie burst (0 `429`s)** · **0 JS console errors**.
+- **Mobile E2E:** `flutter analyze` **0 errors / 0 warnings** · **5/5 widget tests PASS** · **95/95 live mobile API checks** · **3/3 debug APKs verified live on Android 17 (`emulator-5554`)** incl. `SaaS`, `One-Time + AMC`, `Lease / Rent`, `Code Red`, and live `Plan Catalog` sheet (**0 logcat errors**).
+
+---
+
+## Engineering Reference
+
+See **[developer_technical_documentation_vaidya_nidhi.md](developer_technical_documentation_vaidya_nidhi.md)** for full Mermaid architecture diagrams, migrations `v1`–`v21`, RLS isolation design, RBAC matrix, complete API inventory, hybrid AI BYOK strategy, security controls, and the production go-live checklist.
