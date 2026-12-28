@@ -2,12 +2,16 @@ import { useMemo, useState } from "react";
 
 const DEPT_ROLES = [
   {
-    dept: "SaaS Plans",
+    dept: "Plans & Licensing",
     roles: [
-      { label: "Enterprise Admin", roleKey: "HospitalAdmin", sub: "Endoworld · All 18 Packs", slug: "endoworld", user: "endo.admin" },
-      { label: "Pro Admin", roleKey: "HospitalAdmin", sub: "Apex Care · 10 Packs", slug: "apexcare", user: "apex.admin" },
-      { label: "Starter Admin", roleKey: "HospitalAdmin", sub: "Khandagle · 3 Packs", slug: "khandagle", user: "khandagle.admin" },
-      { label: "Medical Store Admin", roleKey: "Pharmacist", sub: "Pharmacy Plan Demo", slug: "medstore", user: "medstore.admin" },
+      { label: "Enterprise SaaS", roleKey: "HospitalAdmin", sub: "Endoworld · All Packs", slug: "endoworld", user: "endo.admin" },
+      { label: "Pro SaaS", roleKey: "HospitalAdmin", sub: "Apex Care · 10 Packs", slug: "apexcare", user: "apex.admin" },
+      { label: "Starter SaaS", roleKey: "HospitalAdmin", sub: "Khandagle · 3 Packs", slug: "khandagle", user: "khandagle.admin" },
+      { label: "Pharmacy SaaS", roleKey: "Pharmacist", sub: "Shree Ganesh Medical", slug: "medstore", user: "medstore.admin" },
+      { label: "Hospital One-Time + AMC", roleKey: "HospitalAdmin", sub: "Siddharth · ₹3.5L + AMC", slug: "siddharth", user: "siddharth.admin" },
+      { label: "Medical One-Time + AMC", roleKey: "Pharmacist", sub: "CarePlus · ₹75k + AMC", slug: "caremed", user: "caremed.admin" },
+      { label: "Hospital Lease / Rent", roleKey: "HospitalAdmin", sub: "CityLife · ₹18k/mo Lease", slug: "citylife", user: "citylife.admin" },
+      { label: "Pharmacy Lease / Rent", roleKey: "Pharmacist", sub: "Metro · ₹3.5k/mo Rent", slug: "leasemed", user: "leasemed.admin" },
       { label: "Super Admin", roleKey: "SuperAdmin", sub: "Platform Owner", slug: "platform", user: "super.admin" },
     ],
   },

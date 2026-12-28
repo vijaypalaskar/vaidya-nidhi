@@ -42,6 +42,9 @@ func CanAccess(role, method, path string) bool {
 		}
 		return true
 	}
+	if (strings.HasPrefix(path, "/api/ops/fire-safety/") || strings.HasPrefix(path, "/api/onboarding/guide")) && role != "" && role != "Patient" && role != "Family" {
+		return true
+	}
 	if strings.HasPrefix(path, "/api/billing/subscription/") && (role == "Pharmacist" || role == "StoreManager") {
 		return true
 	}

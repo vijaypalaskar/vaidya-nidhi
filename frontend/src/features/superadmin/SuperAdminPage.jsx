@@ -4,7 +4,7 @@ import { Field, KPI, Modal, StatusBadge } from "../../components/ui.jsx";
 
 export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) {
   const [tab, setTab] = useState(initialTab || "subs");
-  const [overview, setOverview] = useState({ total_hospitals: 0, total_patients: 0, total_users: 0, total_mrr_inr: 0, onetime_tenants: 0, total_onetime_inr: 0, total_amc_inr: 0, subscriptions: [] });
+  const [overview, setOverview] = useState({ total_hospitals: 0, total_patients: 0, total_users: 0, total_mrr_inr: 0, onetime_tenants: 0, total_onetime_inr: 0, total_amc_inr: 0, lease_tenants: 0, total_lease_mrr_inr: 0, total_deposits_inr: 0, subscriptions: [] });
   useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
   const [specReqs, setSpecReqs] = useState([]);
   const [plans, setPlans] = useState([]);
@@ -125,6 +125,12 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
           one_time_fee_inr: Number(editSub.one_time_fee_inr || 0),
           amc_annual_inr: Number(editSub.amc_annual_inr || 0),
           amc_valid_until: editSub.amc_valid_until || "",
+          lease_monthly_inr: Number(editSub.lease_monthly_inr || 0),
+          lease_deposit_inr: Number(editSub.lease_deposit_inr || 0),
+          lease_start_date: editSub.lease_start_date || "",
+          lease_end_date: editSub.lease_end_date || "",
+          lease_lockin_months: Number(editSub.lease_lockin_months || 12),
+          lease_note: editSub.lease_note || "",
           max_beds: Number(editSub.max_beds), max_users: Number(editSub.max_users),
           ai_monthly_quota: Number(editSub.ai_monthly_quota),
           feature_flags: editSub.feature_flags || { canteen: true, blood_bank: true, biometric: true, whatsapp_bot: true, kiosk: true },
@@ -160,10 +166,10 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div className="grid grid-4">
-        <KPI label="Active Tenants" value={overview.total_hospitals || tenants.length} sub="Hospitals, Pharmacies & Labs" />
-        <KPI label="Monthly SaaS MRR" value={`₹${Number(overview.total_mrr_inr || 0).toLocaleString("en-IN")}`} sub="Subscription tenants only" />
-        <KPI label="One-Time Licenses" value={overview.onetime_tenants || 0} sub={`₹${Number(overview.total_onetime_inr || 0).toLocaleString("en-IN")} · AMC ₹${Number(overview.total_amc_inr || 0).toLocaleString("en-IN")}/yr`} />
-        <KPI label="Patients / Logins" value={`${overview.total_patients || 0} / ${overview.total_users || 0}`} sub="Across all tenants" />
+        <KPI label="Active Tenants" value={overview.total_hospitals || tenants.length} sub={`${overview.total_patients || 0} patients · ${overview.total_users || 0} logins`} />
+        <KPI label="SaaS MRR" value={`₹${Number(overview.total_mrr_inr || 0).toLocaleString("en-IN")}`} sub="Recurring SaaS only" />
+        <KPI label="One-Time + AMC" value={`${overview.onetime_tenants || 0} tenants`} sub={`₹${Number(overview.total_onetime_inr || 0).toLocaleString("en-IN")} · AMC ₹${Number(overview.total_amc_inr || 0).toLocaleString("en-IN")}/yr`} />
+        <KPI label="Lease / Rent" value={`${overview.lease_tenants || 0} tenants`} sub={`₹${Number(overview.total_lease_mrr_inr || 0).toLocaleString("en-IN")}/mo · Dep ₹${Number(overview.total_deposits_inr || 0).toLocaleString("en-IN")}`} />
       </div>
 
       <div className="row" style={{ gap: 6 }}>
@@ -313,7 +319,9 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
                   <td>
                     <div className="row" style={{ gap: 4 }}>
                       <span className="badge badge-brand">{s.plan_name}</span>
-                      <span className={`badge ${s.license_type === "OneTime" ? "badge-ok" : ""}`}>{s.license_type === "OneTime" ? "One-Time" : "SaaS"}</span>
+                      <span className={`badge ${s.license_type === "OneTime" ? "badge-ok" : s.license_type === "Lease" ? "badge-warn" : ""}`}>
+                        {s.license_type === "OneTime" ? "One-Time" : s.license_type === "Lease" ? "Lease" : "SaaS"}
+                      </span>
                     </div>
                   </td>
                   <td>
@@ -321,6 +329,11 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
                       <div style={{ fontSize: 12 }}>
                         <strong>₹{Number(s.one_time_fee_inr || 0).toLocaleString("en-IN")}</strong>
                         <div className="muted" style={{ fontSize: 10.5 }}>AMC ₹{Number(s.amc_annual_inr || 0).toLocaleString("en-IN")}/yr{s.amc_valid_until ? ` · ${s.amc_valid_until}` : ""}</div>
+                      </div>
+                    ) : s.license_type === "Lease" ? (
+                      <div style={{ fontSize: 12 }}>
+                        <strong>₹{Number(s.lease_monthly_inr || 0).toLocaleString("en-IN")}/mo</strong>
+                        <div className="muted" style={{ fontSize: 10.5 }}>Dep ₹{Number(s.lease_deposit_inr || 0).toLocaleString("en-IN")}{s.lease_end_date ? ` · till ${s.lease_end_date}` : ""}</div>
                       </div>
                     ) : (
                       <strong>₹{Number(s.mrr_inr).toLocaleString("en-IN")}/mo</strong>
@@ -395,6 +408,7 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
                 <select className="input" value={editSub.license_type || "Subscription"} onChange={(e) => setEditSub({ ...editSub, license_type: e.target.value })}>
                   <option value="Subscription">Monthly / Annual SaaS Subscription</option>
                   <option value="OneTime">One-Time Perpetual License + AMC</option>
+                  <option value="Lease">Lease / Rent Agreement</option>
                 </select>
               </Field>
               <Field label="Plan">
@@ -408,6 +422,19 @@ export function SuperAdminPage({ tenants, initialTab = "", onRefresh, notify }) 
                 <Field label="One-Time Fee (₹)"><input className="input" type="number" value={editSub.one_time_fee_inr || 0} onChange={(e) => setEditSub({ ...editSub, one_time_fee_inr: e.target.value })} /></Field>
                 <Field label="Annual AMC (₹/yr)"><input className="input" type="number" value={editSub.amc_annual_inr || 0} onChange={(e) => setEditSub({ ...editSub, amc_annual_inr: e.target.value })} /></Field>
                 <Field label="AMC Valid Until"><input className="input" type="date" value={editSub.amc_valid_until || ""} onChange={(e) => setEditSub({ ...editSub, amc_valid_until: e.target.value })} /></Field>
+              </div>
+            ) : editSub.license_type === "Lease" ? (
+              <div className="grid" style={{ gap: 10 }}>
+                <div className="grid grid-3">
+                  <Field label="Monthly Lease (₹/mo)"><input className="input" type="number" value={editSub.lease_monthly_inr || 0} onChange={(e) => setEditSub({ ...editSub, lease_monthly_inr: e.target.value })} /></Field>
+                  <Field label="Security Deposit (₹)"><input className="input" type="number" value={editSub.lease_deposit_inr || 0} onChange={(e) => setEditSub({ ...editSub, lease_deposit_inr: e.target.value })} /></Field>
+                  <Field label="Lock-in (Months)"><input className="input" type="number" value={editSub.lease_lockin_months || 12} onChange={(e) => setEditSub({ ...editSub, lease_lockin_months: e.target.value })} /></Field>
+                </div>
+                <div className="grid grid-2">
+                  <Field label="Lease Start"><input className="input" type="date" value={editSub.lease_start_date || ""} onChange={(e) => setEditSub({ ...editSub, lease_start_date: e.target.value })} /></Field>
+                  <Field label="Lease End"><input className="input" type="date" value={editSub.lease_end_date || ""} onChange={(e) => setEditSub({ ...editSub, lease_end_date: e.target.value })} /></Field>
+                </div>
+                <Field label="Agreement Note"><input className="input" placeholder="e.g. Turnkey Software + Cloud Lease" value={editSub.lease_note || ""} onChange={(e) => setEditSub({ ...editSub, lease_note: e.target.value })} /></Field>
               </div>
             ) : (
               <Field label="Monthly MRR (₹)"><input className="input" type="number" value={editSub.mrr_inr} onChange={(e) => setEditSub({ ...editSub, mrr_inr: e.target.value })} /></Field>
