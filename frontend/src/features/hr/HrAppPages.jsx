@@ -299,7 +299,7 @@ export function HrAppPages({ section = "dashboard", session, unitScope = "", not
             <div className="muted" style={{ fontSize: 12.5 }}>Doctors, RMOs, Sisters, Brothers, OT, Pathology, Pharmacy, Canteen & Support staff</div>
           </div>
           <div className="row">
-            <input className="input" style={{ width: 180 }} placeholder="Search name or code..." value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && loadCurrent()} />
+            <input className="input" style={{ flex: "1 1 160px", maxWidth: "100%", minWidth: 0 }} placeholder="Search name or code..." value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && loadCurrent()} />
             {unitToolbar}
             <button className="btn" onClick={loadCurrent}>Filter</button>
             <button className="btn" onClick={() => downloadAuth("/api/hr/excel/employees.xlsx", "staff-directory.xlsx")}>⬇ Excel (.xlsx)</button>

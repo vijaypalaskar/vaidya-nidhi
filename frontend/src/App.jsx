@@ -294,6 +294,13 @@ export default function App() {
         </section>
 
         <section className="login-form-side">
+          <div className="login-mobile-brand">
+            <div className="brand-mark" style={{ width: 38, height: 38, fontSize: 14 }}>VN</div>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: "var(--ink)", lineHeight: 1.15 }}>Vaidya Nidhi</div>
+              <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Multi-Tenant Hospital Operating System</div>
+            </div>
+          </div>
           <div className="card login-card">
             <h2 style={{ fontSize: 22 }}>Sign in to your workspace</h2>
             <p className="muted mt-1">Enter your hospital code and staff credentials</p>
@@ -330,8 +337,8 @@ export default function App() {
     <div className="shell">
       <div className={`sidebar-backdrop ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
       <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${menuOpen ? "mobile-open" : ""}`}>
-        <div className="brand between">
-          <div className="row" style={{ flexWrap: "nowrap", minWidth: 0 }}>
+        <div className="brand">
+          <div className="row" style={{ flexWrap: "nowrap", minWidth: 0, flex: 1 }}>
             <div className="brand-mark">VN</div>
             <div className="brand-text" style={{ minWidth: 0 }}>
               <div className="brand-name">Vaidya Nidhi</div>
@@ -341,7 +348,7 @@ export default function App() {
           <button className="sidebar-collapse-btn" type="button" title={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((c) => !c)}>
             {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
           </button>
-          <button className="btn mobile-menu-btn btn-icon" type="button" onClick={() => setMenuOpen(false)}><X size={16} /></button>
+          <button className="btn mobile-menu-btn mobile-close-btn btn-icon" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)}><X size={16} /></button>
         </div>
 
         <div className="sidebar-scroll">
@@ -384,31 +391,34 @@ export default function App() {
 
       <div className="main">
         <header className="topbar">
-          <div className="row" style={{ gap: 10, minWidth: 0, flexWrap: "nowrap" }}>
-            <button className="btn mobile-menu-btn btn-icon" type="button" onClick={() => setMenuOpen(true)}><Menu size={17} /></button>
+          <div className="topbar-left">
+            <button className="btn mobile-menu-btn btn-icon" type="button" aria-label="Open navigation menu" onClick={() => setMenuOpen(true)}><Menu size={17} /></button>
             {inSubApp && (
-              <button type="button" className="btn" style={{ padding: "4px 9px", fontSize: 11.5 }} onClick={() => navigate("overview")}>← Admin</button>
+              <button type="button" className="btn topbar-admin-back" style={{ padding: "4px 9px", fontSize: 11.5 }} onClick={() => navigate("overview")}>← Admin</button>
             )}
-            <div style={{ minWidth: 0 }}>
-              <div className="breadcrumb" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
-                <span>{activeItem.group}</span> <span>/</span> <strong style={{ color: "var(--ink)" }}>{activeItem.label}</strong>
+            <div style={{ minWidth: 0, overflow: "hidden" }}>
+              <div className="breadcrumb">
+                <span className="breadcrumb-group">{activeItem.group}</span>
+                <span className="breadcrumb-sep">/</span>
+                <strong>{activeItem.label}</strong>
               </div>
             </div>
           </div>
 
-          <button type="button" className="topbar-search" onClick={() => setCmdOpen(true)}>
-            <Search size={14} />
-            <span>Search patients or pages...</span>
-            <span className="kbd">Ctrl K</span>
-          </button>
+          <div className="topbar-right">
+            <button type="button" className="topbar-search" aria-label="Search patients or pages" onClick={() => setCmdOpen(true)}>
+              <Search size={14} style={{ flexShrink: 0 }} />
+              <span className="topbar-search-label">Search patients or pages...</span>
+              <span className="kbd">Ctrl K</span>
+            </button>
 
-          <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-            <span className={`badge ${online ? "badge-ok" : "badge-warn"}`} style={{ fontSize: 10.5 }}>
-              {online ? "Live" : `Offline ${pendingSync}`}
+            <span className={`badge topbar-status-badge ${online ? "badge-ok" : "badge-warn"}`} style={{ fontSize: 10.5 }} title={online ? "Online" : `Offline (${pendingSync} pending)`}>
+              <span className={`status-dot ${online ? "status-dot-live" : "status-dot-offline"}`} />
+              <span className="topbar-status-text">{online ? "Live" : `Offline ${pendingSync}`}</span>
             </span>
             {isAdminLike && <AppSwitcher onNavigate={navigate} />}
             <NotificationBell onNavigate={navigate} />
-            <button type="button" className="btn btn-icon btn-ghost" title="Refresh data" onClick={loadAll}><RefreshCw size={15} /></button>
+            <button type="button" className="btn btn-icon btn-ghost topbar-refresh-btn" title="Refresh data" onClick={loadAll}><RefreshCw size={15} /></button>
             <ProfileMenu
               session={session}
               theme={theme}

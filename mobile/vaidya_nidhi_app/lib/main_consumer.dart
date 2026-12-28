@@ -191,11 +191,36 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.verified_user, color: AppTheme.teal),
-                title: Text(widget.session.fullName),
-                subtitle: Text('ABHA Health Locker · ${widget.session.tenantName}'),
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.slate, AppTheme.teal],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.white.withValues(alpha: 0.16),
+                    child: const Icon(Icons.verified_user, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.session.fullName, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text('ABHA Health Locker · ${widget.session.tenantName}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 10),
@@ -217,45 +242,54 @@ class _ConsumerHomeState extends State<_ConsumerHome> {
           ],
         ),
       ),
-      Padding(
+      ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(_qrHospital))),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _openLiveScanner,
-              icon: const Icon(Icons.camera_alt_outlined),
-              label: const Text('Open Live Camera QR Scanner'),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.qr_code_2, color: AppTheme.teal, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(_qrHospital, style: const TextStyle(fontSize: 13.5))),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => _simulateQR('endoworld'),
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Scan Demo QR: Endoworld Hospital'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => _simulateQR('khandagle'),
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Scan Demo QR: Khandagle Hospital'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _openLiveScanner,
+            icon: const Icon(Icons.camera_alt_outlined),
+            label: const Text('Open Live Camera QR Scanner'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _simulateQR('endoworld'),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Scan Demo QR: Endoworld Hospital'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _simulateQR('khandagle'),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Scan Demo QR: Khandagle Hospital'),
+          ),
+        ],
       ),
       RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(child: FilledButton.icon(onPressed: () => _addCareItemDialog('Vaccine'), icon: const Icon(Icons.vaccines), label: const Text('Vaccine'))),
-                const SizedBox(width: 6),
-                Expanded(child: FilledButton.tonalIcon(onPressed: () => _addCareItemDialog('PillReminder'), icon: const Icon(Icons.medication), label: const Text('Pill'))),
-                const SizedBox(width: 6),
-                Expanded(child: OutlinedButton.icon(onPressed: () => _addCareItemDialog('ABHACard'), icon: const Icon(Icons.badge_outlined), label: const Text('ABHA'))),
+                FilledButton.icon(onPressed: () => _addCareItemDialog('Vaccine'), icon: const Icon(Icons.vaccines, size: 18), label: const Text('Add Vaccine')),
+                FilledButton.tonalIcon(onPressed: () => _addCareItemDialog('PillReminder'), icon: const Icon(Icons.medication, size: 18), label: const Text('Pill Reminder')),
+                OutlinedButton.icon(onPressed: () => _addCareItemDialog('ABHACard'), icon: const Icon(Icons.badge_outlined, size: 18), label: const Text('ABHA Card')),
               ],
             ),
             const SizedBox(height: 12),

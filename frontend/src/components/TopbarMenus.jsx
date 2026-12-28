@@ -27,11 +27,8 @@ export function NotificationBell({ onNavigate }) {
       </button>
       {open && (
         <div
-          className="card"
-          style={{
-            position: "absolute", right: 0, top: "calc(100% + 8px)", width: 310, zIndex: 70,
-            boxShadow: "var(--shadow-lg)", padding: 14,
-          }}
+          className="topbar-popover"
+          style={{ width: 310 }}
         >
           <div className="between" style={{ marginBottom: 8 }}>
             <strong style={{ fontSize: 13 }}>Alerts & Reminders ({data.count})</strong>
@@ -82,20 +79,17 @@ export function ProfileMenu({ session, theme, lang, languages = [], onToggleThem
 
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" className="btn btn-ghost" onClick={() => setOpen((o) => !o)} style={{ gap: 7, padding: "4px 8px" }}>
+      <button type="button" className="btn btn-ghost" onClick={() => setOpen((o) => !o)} style={{ gap: 7, padding: "4px 6px" }} aria-label="Account menu">
         <span style={{
           width: 28, height: 28, borderRadius: 999, background: "linear-gradient(135deg, #0f766e, #0284c7)", color: "#fff",
-          display: "inline-grid", placeItems: "center", fontSize: 11, fontWeight: 700,
+          display: "inline-grid", placeItems: "center", fontSize: 11, fontWeight: 700, flexShrink: 0,
         }}>{initials}</span>
-        <span style={{ fontSize: 12.5, fontWeight: 600 }}>{session.full_name?.split(" ")[0] || session.username}</span>
+        <span className="profile-name-label" style={{ fontSize: 12.5, fontWeight: 600 }}>{session.full_name?.split(" ")[0] || session.username}</span>
       </button>
       {open && (
         <div
-          className="card"
-          style={{
-            position: "absolute", right: 0, top: "calc(100% + 8px)", width: 250, zIndex: 70,
-            boxShadow: "var(--shadow-lg)", padding: 14,
-          }}
+          className="topbar-popover"
+          style={{ width: 250 }}
         >
           <div><strong>{session.full_name}</strong></div>
           <div className="muted" style={{ fontSize: 11.5 }}>{session.sub_role || session.role}{session.department ? ` · ${session.department}` : ""}</div>

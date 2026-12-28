@@ -23,7 +23,8 @@ void main() {
   testWidgets('FieldOpsApp renders role-adaptive field ops login screen', (tester) async {
     await tester.pumpWidget(const FieldOpsApp());
     expect(find.text('Vaidya Nidhi — Field Ops'), findsWidgets);
-    expect(find.text('guard.ewh'), findsOneWidget);
+    expect(find.text('guard.ewh'), findsWidgets);
+    expect(find.text('hk.ewh'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
   });
 
