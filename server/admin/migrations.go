@@ -1630,6 +1630,210 @@ END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
 `,
 	},
+	{
+		version: 16,
+		name:    "v16_complete_hospital_os_12_ops_tables",
+		sql: `
+-- 1. Medical Gas Pipeline (MGPS) & Oxygen Cylinder Logs
+CREATE TABLE IF NOT EXISTS mgps_logs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    gas_type TEXT NOT NULL DEFAULT 'O2' CHECK (gas_type IN ('O2','N2O','Air','Vacuum','CO2')),
+    manifold_psi NUMERIC(6,1) NOT NULL DEFAULT 58.0,
+    jumbo_full INT NOT NULL DEFAULT 0,
+    jumbo_empty INT NOT NULL DEFAULT 0,
+    d_type_full INT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Normal' CHECK (status IN ('Normal','Low','RefillOrdered','Critical')),
+    notes TEXT NOT NULL DEFAULT '',
+    logged_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. Death & Mortuary Register (Form 4/4A MCCD)
+CREATE TABLE IF NOT EXISTS mortuary_register (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    reg_no TEXT NOT NULL,
+    patient_name TEXT NOT NULL,
+    death_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    cause_icd10 TEXT NOT NULL DEFAULT '',
+    mccd_issued BOOLEAN NOT NULL DEFAULT FALSE,
+    is_mlc BOOLEAN NOT NULL DEFAULT FALSE,
+    police_noc_received BOOLEAN NOT NULL DEFAULT FALSE,
+    freezer_slot TEXT NOT NULL DEFAULT '',
+    released_to TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'InMortuary' CHECK (status IN ('InMortuary','Released','HandedToPolice')),
+    recorded_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3. Infection Control (HICC / HAI Surveillance)
+CREATE TABLE IF NOT EXISTS hai_surveillance (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    report_month TEXT NOT NULL,
+    ward_name TEXT NOT NULL DEFAULT 'ICU',
+    indicator TEXT NOT NULL DEFAULT 'HandHygiene' CHECK (indicator IN ('CLABSI','CAUTI','VAP','SSI','HandHygiene','NeedleStick')),
+    events_count INT NOT NULL DEFAULT 0,
+    device_days INT NOT NULL DEFAULT 100,
+    rate_value NUMERIC(6,2) NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    recorded_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. On-Call Doctor Duty Board
+CREATE TABLE IF NOT EXISTS oncall_roster (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    duty_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    department TEXT NOT NULL,
+    doctor_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    shift_label TEXT NOT NULL DEFAULT 'Night On-Call',
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Backup','Swapped')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. Patient Transport / Porter Dispatch
+CREATE TABLE IF NOT EXISTS porter_tasks (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_name TEXT NOT NULL,
+    from_location TEXT NOT NULL,
+    to_location TEXT NOT NULL,
+    transport_mode TEXT NOT NULL DEFAULT 'Wheelchair' CHECK (transport_mode IN ('Wheelchair','Stretcher','Bed','OxygenTrolley')),
+    assigned_to TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','InTransit','Completed')),
+    requested_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. Purchase RFQ & 3-Quote Vendor Comparison
+CREATE TABLE IF NOT EXISTS purchase_rfqs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    rfq_no TEXT NOT NULL,
+    item_summary TEXT NOT NULL,
+    vendor_1 TEXT NOT NULL DEFAULT '',
+    quote_1_paise BIGINT NOT NULL DEFAULT 0,
+    vendor_2 TEXT NOT NULL DEFAULT '',
+    quote_2_paise BIGINT NOT NULL DEFAULT 0,
+    vendor_3 TEXT NOT NULL DEFAULT '',
+    quote_3_paise BIGINT NOT NULL DEFAULT 0,
+    selected_vendor TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','Awarded','ConvertedPO')),
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 7. Statutory Hospital License Vault (Fire NOC, MPCB, AERB, Lift, NDPS, Blood Bank)
+CREATE TABLE IF NOT EXISTS hospital_licenses (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    license_name TEXT NOT NULL,
+    authority TEXT NOT NULL DEFAULT '',
+    license_no TEXT NOT NULL DEFAULT '',
+    valid_until DATE,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','ExpiringSoon','Expired','RenewalInProgress')),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. Shift-to-Shift SBAR Handover Notes
+CREATE TABLE IF NOT EXISTS sbar_handovers (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    ward_name TEXT NOT NULL DEFAULT 'ICU',
+    patient_name TEXT NOT NULL,
+    situation TEXT NOT NULL,
+    background TEXT NOT NULL DEFAULT '',
+    assessment TEXT NOT NULL DEFAULT '',
+    recommendation TEXT NOT NULL DEFAULT '',
+    from_staff TEXT NOT NULL DEFAULT '',
+    acknowledged_by TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Acknowledged')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. Corporate Tie-Up, Camp & Referral CRM
+CREATE TABLE IF NOT EXISTS crm_campaigns (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'HealthCamp' CHECK (kind IN ('HealthCamp','CorporateMOU','GPReferral','DigitalLead')),
+    title TEXT NOT NULL,
+    partner_name TEXT NOT NULL DEFAULT '',
+    campaign_date DATE DEFAULT CURRENT_DATE,
+    leads_count INT NOT NULL DEFAULT 0,
+    converted_opd INT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Planned','Active','Completed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 10. Discharge Feedback, NPS & Google Review Booster
+CREATE TABLE IF NOT EXISTS patient_feedback (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_name TEXT NOT NULL,
+    department TEXT NOT NULL DEFAULT 'IPD',
+    rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comments TEXT NOT NULL DEFAULT '',
+    pro_followup_status TEXT NOT NULL DEFAULT 'None' CHECK (pro_followup_status IN ('None','Escalated','Resolved','GoogleReviewSent')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 11. PMJAY / CMRF / Hospital Charity Trust Fund
+CREATE TABLE IF NOT EXISTS charity_cases (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    patient_name TEXT NOT NULL,
+    scheme TEXT NOT NULL DEFAULT 'PMJAY' CHECK (scheme IN ('PMJAY','MJPJAY','CMRF','HospitalTrust','StaffConcession')),
+    bill_amount_paise BIGINT NOT NULL DEFAULT 0,
+    concession_paise BIGINT NOT NULL DEFAULT 0,
+    approved_by TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Approved','Rejected','Settled')),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 12. Ambulance Fleet Fitness & Equipment Log
+CREATE TABLE IF NOT EXISTS fleet_vehicles (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    vehicle_no TEXT NOT NULL,
+    vehicle_type TEXT NOT NULL DEFAULT 'ALS Ambulance',
+    insurance_expiry DATE,
+    puc_expiry DATE,
+    fitness_expiry DATE,
+    oxygen_ready BOOLEAN NOT NULL DEFAULT TRUE,
+    aed_ready BOOLEAN NOT NULL DEFAULT TRUE,
+    status TEXT NOT NULL DEFAULT 'Ready' CHECK (status IN ('Ready','OnTrip','Maintenance')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+DECLARE
+    tbl TEXT;
+    v16_tbls TEXT[] := ARRAY[
+        'mgps_logs','mortuary_register','hai_surveillance','oncall_roster','porter_tasks',
+        'purchase_rfqs','hospital_licenses','sbar_handovers','crm_campaigns',
+        'patient_feedback','charity_cases','fleet_vehicles'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY v16_tbls LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I USING (NULLIF(current_setting(''app.tenant_id'', true), '''') IS NULL OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+            tbl
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO vaidya_app', tbl);
+    END LOOP;
+END $$;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaidya_app;
+`,
+	},
 }
 
 func initializeDatabase(ctx context.Context, pool *pgxpool.Pool) error {

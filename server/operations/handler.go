@@ -26,6 +26,7 @@ func RegisterRoutes(mux *http.ServeMux, app *platform.App) {
 	h.registerHRPayrollRoutes(mux)
 	h.registerAnalyticsAndExtrasRoutes(mux)
 	h.registerV15ParityRoutes(mux)
+	h.registerV16HospitalOSRoutes(mux)
 	mux.HandleFunc("GET /api/ops/contracts", h.listContracts)
 	mux.HandleFunc("GET /api/ops/contracts/export.csv", h.exportContractsCSV)
 	mux.HandleFunc("POST /api/ops/contracts", h.createContract)

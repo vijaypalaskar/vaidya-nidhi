@@ -375,6 +375,60 @@ BEGIN
         (v_endo_tenant_id, 'Enterprise', 4500000, 250, 400, 15000),
         (v_khand_tenant_id, 'Pro', 2500000, 100, 150, 5000)
     ON CONFLICT (tenant_id) DO NOTHING;
+
+    -- v16 Enable all 18 specialty packs for Endoworld demo
+    INSERT INTO tenant_specialties (tenant_id, pack_key, enabled)
+    VALUES
+        (v_endo_tenant_id, 'neurology', TRUE),
+        (v_endo_tenant_id, 'maternity_labor', TRUE),
+        (v_endo_tenant_id, 'endocrinology', TRUE),
+        (v_endo_tenant_id, 'dermatology', TRUE),
+        (v_endo_tenant_id, 'ent', TRUE),
+        (v_endo_tenant_id, 'gastroenterology', TRUE),
+        (v_endo_tenant_id, 'pulmonology', TRUE),
+        (v_endo_tenant_id, 'urology_nephrology', TRUE)
+    ON CONFLICT (tenant_id, pack_key) DO NOTHING;
+
+    -- v16 Seed Enterprise Ops Plus modules (idempotent)
+    IF NOT EXISTS (SELECT 1 FROM mgps_logs WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO mgps_logs (tenant_id, gas_type, manifold_psi, jumbo_full, jumbo_empty, d_type_full, status, notes, logged_by)
+        VALUES
+            (v_endo_tenant_id, 'O2', 58.5, 14, 4, 18, 'Normal', 'Morning manifold check OK', 'biomed.ewh'),
+            (v_endo_tenant_id, 'N2O', 52.0, 3, 1, 4, 'Low', 'Refill order queued with gas vendor', 'biomed.ewh');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM hospital_licenses WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO hospital_licenses (tenant_id, license_name, authority, license_no, valid_until, status)
+        VALUES
+            (v_endo_tenant_id, 'Fire Safety NOC', 'Chhatrapati Sambhajinagar Municipal Corp', 'FIRE-CSN-2026-88', CURRENT_DATE + 45, 'ExpiringSoon'),
+            (v_endo_tenant_id, 'MPCB Bio-Medical Waste Consent', 'MPCB Maharashtra', 'MPCB-BMW-4102', CURRENT_DATE + 290, 'Active'),
+            (v_endo_tenant_id, 'AERB X-Ray & CT License', 'Atomic Energy Regulatory Board', 'AERB-MH-9921', CURRENT_DATE + 380, 'Active'),
+            (v_endo_tenant_id, 'NDPS Narcotics License', 'FDA Maharashtra', 'NDPS-CSN-109', CURRENT_DATE + 180, 'Active');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM oncall_roster WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO oncall_roster (tenant_id, department, doctor_name, phone, shift_label)
+        VALUES
+            (v_endo_tenant_id, 'Cardiology', 'Dr. Arvind Deshmukh', '9800000003', 'Night On-Call'),
+            (v_endo_tenant_id, 'Anesthesia', 'Dr. Meera Gokhale', '9800000018', '24x7 OT On-Call'),
+            (v_endo_tenant_id, 'Emergency / RMO', 'Dr. Nikhil Deshpande', '9800000017', 'Night Duty');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM hai_surveillance WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO hai_surveillance (tenant_id, report_month, ward_name, indicator, events_count, device_days, rate_value, notes, recorded_by)
+        VALUES
+            (v_endo_tenant_id, '2026-12', 'ICU', 'HandHygiene', 88, 100, 88.0, 'WHO 5-moments audit compliance', 'matron.ewh'),
+            (v_endo_tenant_id, '2026-12', 'ICU', 'CLABSI', 1, 420, 2.38, 'Within NABH benchmark', 'matron.ewh');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM fleet_vehicles WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO fleet_vehicles (tenant_id, vehicle_no, vehicle_type, insurance_expiry, puc_expiry, fitness_expiry, oxygen_ready, aed_ready, status)
+        VALUES
+            (v_endo_tenant_id, 'MH-20-AB-1081', 'ALS Ambulance', CURRENT_DATE + 180, CURRENT_DATE + 90, CURRENT_DATE + 240, TRUE, TRUE, 'Ready'),
+            (v_endo_tenant_id, 'MH-20-AB-1082', 'BLS Ambulance', CURRENT_DATE + 40, CURRENT_DATE + 60, CURRENT_DATE + 150, TRUE, FALSE, 'Ready');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM patient_feedback WHERE tenant_id = v_endo_tenant_id) THEN
+        INSERT INTO patient_feedback (tenant_id, patient_name, department, rating, comments, pro_followup_status)
+        VALUES
+            (v_endo_tenant_id, 'Asha Kulkarni', 'Cardiology', 5, 'Very smooth discharge & caring nursing staff', 'GoogleReviewSent'),
+            (v_endo_tenant_id, 'Rajesh Deshpande', 'Billing', 3, 'TPA pre-auth took longer than expected', 'Escalated');
+    END IF;
 END $$;
 
 COMMIT;

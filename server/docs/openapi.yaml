@@ -430,3 +430,49 @@ paths:
   /api/public/hospitals/{slug}/kiosk-checkin:
     post:
       summary: Public lobby tablet self-check-in OPD token issuer
+  /api/clinical/terminology:
+    get:
+      summary: Searchable ICD-10, ICD-11 & SNOMED-CT clinical terminology lookup
+  /api/ops/compliance/nabh-dossier-pdf:
+    get:
+      summary: Pure-Go board-ready NABH / NABL Quality Audit Dossier PDF
+  /api/ops/mgps:
+    get:
+      summary: List Medical Gas Pipeline (O2/N2O/Air/Vacuum) & cylinder logs
+    post:
+      summary: Record MGPS manifold PSI & cylinder count
+  /api/ops/licenses:
+    get:
+      summary: Statutory Hospital License Vault (Fire NOC, MPCB, AERB, NDPS)
+    post:
+      summary: Add statutory license with expiry tracking
+  /api/ops/oncall:
+    get:
+      summary: Live On-Call Doctor Duty Board by department
+  /api/ops/hai:
+    get:
+      summary: HICC / HAI Infection Control Surveillance (CLABSI/CAUTI/VAP/SSI/HandHygiene)
+  /api/ops/mortuary:
+    get:
+      summary: Death & Mortuary Register (Form 4/4A MCCD, MLC Police NOC)
+  /api/ops/porters:
+    get:
+      summary: Patient Transport / Porter wheelchair & stretcher dispatch
+  /api/ops/rfqs:
+    get:
+      summary: Purchase RFQ & 3-Quote vendor comparison matrix
+  /api/ops/sbar:
+    get:
+      summary: Shift-to-shift SBAR nursing/RMO handover notes
+  /api/ops/crm:
+    get:
+      summary: Corporate tie-up, health camp & GP referral CRM
+  /api/ops/feedback:
+    get:
+      summary: Discharge NPS feedback & Google Review / PRO escalation tracker
+  /api/ops/charity:
+    get:
+      summary: PMJAY / MJPJAY / CMRF / Hospital Charity Trust concession cases
+  /api/ops/fleet:
+    get:
+      summary: Ambulance fleet fitness, PUC, insurance & O2/AED readiness

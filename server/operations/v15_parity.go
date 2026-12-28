@@ -460,10 +460,20 @@ func (h *handler) checkCDSS(w http.ResponseWriter, r *http.Request) {
 	rules := [][4]string{
 		{"warfarin", "aspirin", "High", "Major bleeding risk: Warfarin + Aspirin co-administration."},
 		{"warfarin", "ibuprofen", "High", "Increased GI bleed risk: Warfarin + NSAID."},
+		{"warfarin", "clopidogrel", "High", "Dual antithrombotic + anticoagulant hemorrhage risk."},
 		{"metformin", "contrast", "High", "Hold Metformin 48h around IV iodinated contrast (lactic acidosis risk)."},
 		{"atorvastatin", "clarithromycin", "Moderate", "Elevated statin toxicity/myopathy risk."},
 		{"enalapril", "ibuprofen", "Moderate", "NSAID may reduce ACE inhibitor effect and impair renal function."},
+		{"enalapril", "spironolactone", "High", "Severe hyperkalemia risk: ACEi + potassium-sparing diuretic."},
 		{"tramadol", "sertraline", "High", "Serotonin syndrome risk: Tramadol + SSRI."},
+		{"sildenafil", "nitroglycerin", "Critical", "CONTRAINDICATED: Severe fatal hypotension (PDE5i + Nitrate)."},
+		{"methotrexate", "ibuprofen", "High", "Reduced renal clearance causing methotrexate toxicity."},
+		{"digoxin", "amiodarone", "High", "Digoxin toxicity risk — reduce digoxin dose by 50%."},
+		{"ciprofloxacin", "theophylline", "High", "Theophylline toxicity / seizure risk."},
+		{"clopidogrel", "omeprazole", "Moderate", "Omeprazole inhibits CYP2C19; consider Pantoprazole instead."},
+		{"lithium", "ibuprofen", "High", "Elevated lithium levels — toxicity risk."},
+		{"ceftriaxone", "calcium", "High", "Do not mix IV ceftriaxone with calcium solutions in neonates."},
+		{"linezolid", "fluoxetine", "High", "Serotonin syndrome risk: Linezolid + SSRI."},
 	}
 	for _, rl := range rules {
 		if strings.Contains(joined, rl[0]) && strings.Contains(joined, rl[1]) {

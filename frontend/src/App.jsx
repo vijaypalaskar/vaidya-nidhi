@@ -10,6 +10,7 @@ import { CommandPalette } from "./components/CommandPalette.jsx";
 import { NotificationBell, ProfileMenu } from "./components/TopbarMenus.jsx";
 import { NavIcon } from "./components/NavIcon.jsx";
 import { AppSwitcher } from "./components/AppSwitcher.jsx";
+import { DepartmentDemoLogin } from "./components/DepartmentDemoLogin.jsx";
 import { flattenRoleItems, getRoleGroups } from "./config/roleApps.js";
 import { Patient360Drawer } from "./features/parity/Patient360Drawer.jsx";
 
@@ -40,6 +41,7 @@ const RoleDashboard = lazy(() => import("./features/dashboard/RoleDashboard.jsx"
 const HrExtrasPages = lazy(() => import("./features/hr/HrExtrasPages.jsx").then((m) => ({ default: m.HrExtrasPages })));
 const ModuleExtrasPages = lazy(() => import("./features/extras/ModuleExtrasPages.jsx").then((m) => ({ default: m.ModuleExtrasPages })));
 const V15ParityPages = lazy(() => import("./features/parity/V15ParityPages.jsx").then((m) => ({ default: m.V15ParityPages })));
+const OpsPlusPages = lazy(() => import("./features/opsplus/OpsPlusPages.jsx").then((m) => ({ default: m.OpsPlusPages })));
 
 function readHashId() {
   return String(window.location.hash || "").replace(/^#\/?/, "").trim();
@@ -256,21 +258,6 @@ export default function App() {
 
   // Split-Screen Modern Enterprise Login Hero
   if (!session) {
-    const demoLogins = [
-      { label: "Hospital Admin", slug: "endoworld", user: "endo.admin" },
-      { label: "Super Admin", slug: "platform", user: "super.admin" },
-      { label: "HR & Payroll", slug: "endoworld", user: "hr.ewh" },
-      { label: "Doctor", slug: "endoworld", user: "dr.deshmukh" },
-      { label: "Front Desk", slug: "endoworld", user: "frontdesk.ewh" },
-      { label: "Nurse", slug: "endoworld", user: "nurse.ewh" },
-      { label: "Pharmacy", slug: "endoworld", user: "pharma.ewh" },
-      { label: "Billing", slug: "endoworld", user: "billing.ewh" },
-      { label: "Canteen", slug: "endoworld", user: "canteen.ewh" },
-      { label: "Pathology", slug: "endoworld", user: "lab.ewh" },
-      { label: "Security", slug: "endoworld", user: "guard.ewh" },
-      { label: "Housekeeping", slug: "endoworld", user: "hk.ewh" },
-      { label: "Patient", slug: "endoworld", user: "patient.demo" },
-    ];
     return (
       <div className="login-split">
         <section className="login-hero">
@@ -326,22 +313,7 @@ export default function App() {
               <button className="btn btn-primary mt-1" type="submit" style={{ padding: "10px" }}>{t(lang, "sign_in")}</button>
             </form>
 
-            <details className="mt-3" open style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-              <summary className="muted" style={{ fontSize: 12, cursor: "pointer", fontWeight: 600 }}>Quick Demo Access (1 click)</summary>
-              <div className="row mt-2" style={{ gap: 6, flexWrap: "wrap" }}>
-                {demoLogins.map((d) => (
-                  <button
-                    key={d.user}
-                    type="button"
-                    className={`btn ${d.user === "endo.admin" ? "btn-primary" : ""}`}
-                    style={{ fontSize: 11.5, padding: "4px 9px" }}
-                    onClick={() => quickLogin(d.slug, d.user)}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            </details>
+            <DepartmentDemoLogin onQuickLogin={quickLogin} />
           </div>
         </section>
         {toast && <div className="toast-float">{toast}</div>}
@@ -465,6 +437,7 @@ export default function App() {
             {view === "hrextras" && <HrExtrasPages section={p.section || "history"} session={session} notify={notify} />}
             {view === "extras" && <ModuleExtrasPages mode={p.mode || "wastage"} notify={notify} />}
             {view === "parity" && <V15ParityPages section={p.section || "tariffs"} session={session} notify={notify} />}
+            {view === "opsplus" && <OpsPlusPages notify={notify} />}
             {view === "myspace" && <MySpacePages section={p.section || "my_attendance"} session={session} notify={notify} />}
             {view === "patient" && <PatientAppPages section={p.section || "home"} session={session} />}
             {view === "opd" && <OpdPage opd={opd} patients={patients} online={online} onRefresh={loadAll} onOfflineAdded={() => setPendingSync((x) => x + 1)} notify={notify} />}

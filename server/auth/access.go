@@ -45,6 +45,12 @@ func CanAccess(role, method, path string) bool {
 	if strings.HasPrefix(path, "/api/ops/incidents") && role != "" && role != "Patient" && role != "Family" {
 		return true
 	}
+	if (path == "/api/clinical/terminology" || strings.HasPrefix(path, "/api/ops/oncall") || strings.HasPrefix(path, "/api/ops/porters") || strings.HasPrefix(path, "/api/ops/sbar") || strings.HasPrefix(path, "/api/ops/feedback")) && role != "" && role != "Patient" && role != "Family" {
+		return true
+	}
+	if (strings.HasPrefix(path, "/api/ops/mgps") || strings.HasPrefix(path, "/api/ops/mortuary") || strings.HasPrefix(path, "/api/ops/hai") || strings.HasPrefix(path, "/api/ops/rfqs") || strings.HasPrefix(path, "/api/ops/licenses") || strings.HasPrefix(path, "/api/ops/crm") || strings.HasPrefix(path, "/api/ops/charity") || strings.HasPrefix(path, "/api/ops/fleet") || path == "/api/ops/compliance/nabh-dossier-pdf") && role != "" && role != "Patient" && role != "Family" {
+		return true
+	}
 	if path == "/api/clinical/cdss/check" && (role == "Doctor" || role == "AssistantDoctor" || role == "Anesthetist" || role == "Pharmacist") {
 		return true
 	}

@@ -10,6 +10,10 @@ import { OrthoPack } from "./packs/OrthoPack.jsx";
 import { OphthalPack } from "./packs/OphthalPack.jsx";
 import { OncologyPack } from "./packs/OncologyPack.jsx";
 import { AyurvedaPack } from "./packs/AyurvedaPack.jsx";
+import {
+  DermaPack, EndocrinePack, EntPack, GastroPack,
+  MaternityPack, NeurologyPack, PulmoPack, UrologyPack,
+} from "./packs/NewSpecialtyPacks.jsx";
 
 export function SpecialtiesPage({ packs, session, onRefresh, notify }) {
   const [activePack, setActivePack] = useState("dental");
@@ -81,6 +85,14 @@ export function SpecialtiesPage({ packs, session, onRefresh, notify }) {
           {activePack === "ophthalmology" && <OphthalPack onSave={(t, d) => saveRecord("ophthalmology", t, d)} />}
           {activePack === "oncology_dialysis" && <OncologyPack onSave={(t, d) => saveRecord("oncology_dialysis", t, d)} />}
           {activePack === "ayurveda" && <AyurvedaPack onSave={(t, d) => saveRecord("ayurveda", t, d)} notify={notify} />}
+          {activePack === "neurology" && <NeurologyPack onSave={(t, d) => saveRecord("neurology", t, d)} />}
+          {activePack === "maternity_labor" && <MaternityPack onSave={(t, d) => saveRecord("maternity_labor", t, d)} />}
+          {activePack === "endocrinology" && <EndocrinePack onSave={(t, d) => saveRecord("endocrinology", t, d)} />}
+          {activePack === "dermatology" && <DermaPack onSave={(t, d) => saveRecord("dermatology", t, d)} />}
+          {activePack === "ent" && <EntPack onSave={(t, d) => saveRecord("ent", t, d)} />}
+          {activePack === "gastroenterology" && <GastroPack onSave={(t, d) => saveRecord("gastroenterology", t, d)} />}
+          {activePack === "pulmonology" && <PulmoPack onSave={(t, d) => saveRecord("pulmonology", t, d)} />}
+          {activePack === "urology_nephrology" && <UrologyPack onSave={(t, d) => saveRecord("urology_nephrology", t, d)} />}
         </div>
 
         <div className="mt-3">
