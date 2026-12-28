@@ -22,6 +22,7 @@ class _MySpaceTabState extends State<MySpaceTab> {
   List<dynamic> _leaves = [];
   Map<String, dynamic>? _plan;
   Map<String, dynamic>? _onboarding;
+  List<dynamic> _catalog = [];
 
   String get _currentMonth {
     final now = DateTime.now();
@@ -43,6 +44,7 @@ class _MySpaceTabState extends State<MySpaceTab> {
         widget.api.get('/api/hr/me/leaves', token: widget.session.token).catchError((_) => []),
         widget.api.get('/api/plans/my-usage', token: widget.session.token).catchError((_) => null),
         widget.api.get('/api/onboarding/guide', token: widget.session.token).catchError((_) => null),
+        widget.api.get('/api/plans/catalog', token: widget.session.token).catchError((_) => []),
       ]);
       if (mounted) {
         setState(() {
@@ -51,6 +53,7 @@ class _MySpaceTabState extends State<MySpaceTab> {
           _leaves = results[2] is List ? results[2] as List<dynamic> : [];
           _plan = results[3] is Map ? Map<String, dynamic>.from(results[3] as Map) : null;
           _onboarding = results[4] is Map ? Map<String, dynamic>.from(results[4] as Map) : null;
+          _catalog = results[5] is List ? results[5] as List<dynamic> : [];
         });
       }
     } finally {
@@ -130,16 +133,81 @@ class _MySpaceTabState extends State<MySpaceTab> {
     reasonCtrl.dispose();
   }
 
+  void _showPlansCatalogSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        maxChildSize: 0.92,
+        builder: (_, ctrl) => ListView(
+          controller: ctrl,
+          padding: const EdgeInsets.all(18),
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.workspace_premium_outlined, color: AppTheme.teal),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Plan Catalog & Licensing Models', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
+                ),
+                IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (_catalog.isEmpty)
+              const Padding(padding: EdgeInsets.all(12), child: Text('Plan catalog is currently unavailable.')),
+            for (final p in _catalog)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(child: Text('${p['display_name'] ?? p['plan_key']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                          Text('₹${p['monthly_inr'] ?? 0}/mo', style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.teal)),
+                        ],
+                      ),
+                      if ((p['tagline']?.toString() ?? '').isNotEmpty)
+                        Text(p['tagline'].toString(), style: const TextStyle(fontSize: 11.5)),
+                      const SizedBox(height: 6),
+                      Text(
+                        'One-Time: ₹${p['one_time_inr'] ?? 0}  ·  AMC: ₹${p['amc_annual_inr'] ?? 0}/yr\n'
+                        'Lease: ₹${p['lease_monthly_inr'] ?? 0}/mo  ·  Deposit: ₹${p['lease_deposit_inr'] ?? 0}',
+                        style: const TextStyle(fontSize: 11.5, height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final presentDays = _attendance.where((a) => a['status'] == 'Present').length;
     final latestNet = _slips.isNotEmpty ? _slips.first['net_inr'] ?? 0 : 0;
+    final planName = _plan?['plan_name']?.toString() ?? '';
     final licType = _plan?['license_type']?.toString() ?? 'Subscription';
     final licLabel = licType == 'OneTime'
         ? 'One-Time + AMC'
         : licType == 'Lease'
             ? 'Lease / Rent'
-            : 'SaaS Subscription';
+            : 'SaaS';
+    final pillText = planName.isNotEmpty ? '$planName · $licLabel' : licLabel;
+    final licDetail = licType == 'OneTime'
+        ? 'Fee ₹${_plan?['one_time_fee_inr'] ?? 0} · AMC ₹${_plan?['amc_annual_inr'] ?? 0}/yr${(_plan?['amc_valid_until']?.toString() ?? '').isNotEmpty ? ' · till ${_plan?['amc_valid_until']}' : ''}'
+        : licType == 'Lease'
+            ? 'Lease ₹${_plan?['lease_monthly_inr'] ?? 0}/mo · Dep ₹${_plan?['lease_deposit_inr'] ?? 0}'
+            : 'SaaS ₹${_plan?['mrr_inr'] ?? 0}/mo';
     final onbPct = ((_onboarding?['percent'] as num?) ?? 0).toInt();
 
     return RefreshIndicator(
@@ -150,43 +218,49 @@ class _MySpaceTabState extends State<MySpaceTab> {
           if (_plan != null || _onboarding != null)
             Card(
               margin: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${widget.session.tenantName} · ${_plan?['plan_name'] ?? ''}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(licLabel, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
-                        ),
-                      ],
-                    ),
-                    if (_onboarding != null) ...[
-                      const SizedBox(height: 6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _catalog.isNotEmpty ? _showPlansCatalogSheet : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Onboarding: ${_onboarding!['completed_count']}/${_onboarding!['total_count']} steps',
-                            style: const TextStyle(fontSize: 11.5),
+                          Flexible(
+                            child: Text(
+                              widget.session.tenantName,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          Text('$onbPct% Ready', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(pillText, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      LinearProgressIndicator(value: onbPct / 100.0, minHeight: 5),
+                      if (_plan != null)
+                        Text(licDetail, style: const TextStyle(fontSize: 11.5)),
+                      if (_onboarding != null) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Onboarding: ${_onboarding!['completed_count']}/${_onboarding!['total_count']} steps',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            Text('$onbPct% Ready', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(value: onbPct / 100.0, minHeight: 5),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -74,6 +74,7 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
   List<dynamic> _events = [];
   List<dynamic> _porters = [];
   List<dynamic> _fireAlarms = [];
+  Map<String, dynamic>? _plan;
 
   @override
   void initState() {
@@ -96,6 +97,10 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
     try {
       final fs = await widget.api.get('/api/ops/fire-safety/summary', token: widget.session.token);
       if (fs is Map && mounted) setState(() => _fireAlarms = (fs['active_alarms'] as List<dynamic>?) ?? []);
+    } catch (_) {}
+    try {
+      final p = await widget.api.get('/api/plans/my-usage', token: widget.session.token);
+      if (p is Map && mounted) setState(() => _plan = Map<String, dynamic>.from(p));
     } catch (_) {}
   }
 
@@ -297,6 +302,20 @@ class _FieldOpsHomeState extends State<_FieldOpsHome> {
                         Text(widget.session.fullName, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 2),
                         Text('$role · ${widget.session.tenantName}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                        if (_plan != null) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${_plan!['plan_name'] ?? ''} · ${_plan!['license_type'] == 'OneTime' ? 'One-Time + AMC' : _plan!['license_type'] == 'Lease' ? 'Lease' : 'SaaS'}',
+                              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

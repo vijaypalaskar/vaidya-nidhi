@@ -12,6 +12,8 @@ class Session {
     required this.role,
     required this.token,
     this.refreshToken = '',
+    this.planName = '',
+    this.licenseType = 'Subscription',
   });
 
   final String tenantId;
@@ -22,6 +24,21 @@ class Session {
   final String role;
   final String token;
   final String refreshToken;
+  final String planName;
+  final String licenseType;
+
+  String get licenseLabel {
+    switch (licenseType) {
+      case 'OneTime':
+        return 'One-Time + AMC';
+      case 'Lease':
+        return 'Lease / Rent';
+      default:
+        return 'SaaS';
+    }
+  }
+
+  String get licensePillText => planName.isNotEmpty ? '$planName · $licenseLabel' : licenseLabel;
 
   factory Session.fromJson(Map<String, dynamic> j) => Session(
         tenantId: j['tenant_id']?.toString() ?? '',
@@ -32,6 +49,8 @@ class Session {
         role: j['role']?.toString() ?? '',
         token: j['token']?.toString() ?? '',
         refreshToken: j['refresh_token']?.toString() ?? '',
+        planName: j['plan_name']?.toString() ?? '',
+        licenseType: j['license_type']?.toString() ?? 'Subscription',
       );
 }
 

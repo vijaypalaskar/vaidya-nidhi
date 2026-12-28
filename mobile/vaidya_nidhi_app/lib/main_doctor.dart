@@ -73,6 +73,7 @@ class _DoctorHomeState extends State<_DoctorHome> {
   List<dynamic> _pendingLabs = [];
   List<dynamic> _patients = [];
   List<dynamic> _fireAlarms = [];
+  Map<String, dynamic>? _plan;
   String _patientSearch = '';
   final _noteCtrl = TextEditingController();
   String _soap = '';
@@ -108,6 +109,10 @@ class _DoctorHomeState extends State<_DoctorHome> {
     try {
       final fs = await widget.api.get('/api/ops/fire-safety/summary', token: widget.session.token);
       if (fs is Map && mounted) setState(() => _fireAlarms = (fs['active_alarms'] as List<dynamic>?) ?? []);
+    } catch (_) {}
+    try {
+      final p = await widget.api.get('/api/plans/my-usage', token: widget.session.token);
+      if (p is Map && mounted) setState(() => _plan = Map<String, dynamic>.from(p));
     } catch (_) {}
   }
 
@@ -226,6 +231,15 @@ class _DoctorHomeState extends State<_DoctorHome> {
       return hay.contains(_patientSearch.trim().toLowerCase());
     }).toList();
 
+    final licType = _plan?['license_type']?.toString() ?? widget.session.licenseType;
+    final planName = _plan?['plan_name']?.toString() ?? widget.session.planName;
+    final licLabel = licType == 'OneTime'
+        ? 'One-Time + AMC'
+        : licType == 'Lease'
+            ? 'Lease'
+            : 'SaaS';
+    final pillText = planName.isNotEmpty ? '$planName · $licLabel' : licLabel;
+
     final pages = [
       // Tab 0: Home
       RefreshIndicator(
@@ -233,6 +247,38 @@ class _DoctorHomeState extends State<_DoctorHome> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome, ${widget.session.fullName}',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${widget.session.role} · ${widget.session.tenantName}',
+                            style: const TextStyle(fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(pillText, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             LayoutBuilder(
               builder: (context, constraints) {
                 final cols = constraints.maxWidth >= 600 ? 4 : 2;
